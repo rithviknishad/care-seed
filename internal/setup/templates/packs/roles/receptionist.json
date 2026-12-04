@@ -3,6 +3,7 @@
   "description": "Registers patients, books appointments, starts visits, and collects payments. Cannot see clinical notes.",
   "permissions": [
     "can_create_patient",
+    "can_book_patient_flight",
     "can_write_patient",
     "can_list_patients",
     "can_create_encounter",
