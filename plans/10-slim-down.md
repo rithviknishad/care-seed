@@ -244,7 +244,7 @@ and bucket-policy quirks, the Caddy routes, the measured memory caps, the onboar
 | Phase | Delivers | Done when |
 |---|---|---|
 | 1. Core | `care` binary (`install`, `status`, `update`, `backup`, `restore`), quadlets, Caddy, FE bundle, `install.sh`, release workflow. Old trees deleted on the branch. | `curl … \| sh` on a fresh Pi OS trixie (lumine) and on Ubuntu 24.04 amd64 gives a working Care at `https://<host>.local` in one command; `care update` and a backup/restore round trip work. |
-| 2. Welcome | setup script + `clinic` and `pharmacy` templates, the welcome flow, the box page, the nightly setup CI job | A person who never saw Care sets up a clinic on lumine in under 10 minutes (stopwatch), ends signed in, staff can sign in from a phone. Built and tested in the test box (§12b); lumine and the nightly job are still to do. |
+| 2. Welcome | setup script + `clinic` and `pharmacy` templates, the welcome flow, the box page, the nightly setup CI job | A person who never saw Care sets up a clinic on lumine in under 10 minutes (stopwatch), ends signed in, staff can sign in from a phone. Built and tested in the test box, and set up every night against upstream (§12b); lumine is still to do. |
 | 3. Boards | image customizer, `rpi` and `radxa-zero3` profiles, `ro-root` spike and implementation, `.deb` | Both images boot to the welcome flow offline; the Radxa root stays read-only after a week of use (`findmnt /`), the SSD holds all writes. |
 | 4. Options | public names with real certificates, off-site backup, auto-update, remote access | each optional and off by default |
 
@@ -350,9 +350,28 @@ Found and fixed on the way: Caddy read `redir /_seed/hello/ 302` as a path match
 `/admin/*` route sent the hand-off to Django's admin; the pharmacy has no forms or beds, and the summary sent `null`
 lists, which stopped the Setup Assistant.
 
-Not done: the stopwatch test on lumine with a person who never saw Care (needs the owner, D8), the nightly CI job that
-applies each template to `care:latest`, translations of Hello and the plug (R10), and the clock and disk screens (H0,
-H2: phase 3).
+### The nightly setup check (`.github/workflows/setup.yml`)
+
+CARE Seed follows upstream's moving tags, so every night (01:30 UTC), and on pull requests that change the setup, each
+template gets its own fresh `ubuntu-24.04` VM: build `care` from the branch, `care up` with the newest `care:latest`
+and `care_fe-build:develop`, walk Hello and the Setup Assistant headless with `test/box/welcome.cjs`, then check what
+the template made: `test/box/check_setup.py` (inside `care-api`) looks for each department, room and bed (linked to its
+departments), custom role (with its permissions), value set, form, medicine, price and product, and service, and
+`runtime-env.js` must have the template's settings. The log names Care's commit and the web app's digest.
+
+A failed run uploads the screenshots and the journal, and GitHub emails a failed scheduled run to whoever last changed
+its schedule; no issue is opened. When the setup fails, `welcome.cjs` now stops at once with H9's error (the script's
+message and details) instead of waiting 15 minutes for the hand-off. A schedule runs only from the default branch, so
+it starts once `care-seed` is merged into `main`; and GitHub turns a public repository's schedules off after 60 days without a
+commit (turn it back on in the Actions tab).
+
+| Run (2026-12-04, PR #2) | Result |
+|---|---|
+| Care `cdc603d`, care_fe `develop` (`sha256:2e0cb4b1…`) | both templates pass, 4 min 40 s each (`care up` about 3½ min) |
+| The same, with a permission Care lacks added to `roles/receptionist` | both fail at H9 about 4½ min in, right after `care up`: "The role Receptionist uses permissions this Care does not have. unknown permissions: can_book_patient_flight"; screenshots and journal uploaded. Reverted: both pass again. |
+
+Not done: the stopwatch test on lumine with a person who never saw Care (needs the owner, D8), translations of Hello
+and the plug (R10), and the clock and disk screens (H0, H2: phase 3).
 
 ## 13. Decisions taken (override any)
 

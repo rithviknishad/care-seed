@@ -17,6 +17,7 @@ const label = template === "pharmacy" ? "Pharmacy" : "Clinic";
 const facility = `Sunrise ${label}`;
 
 let n = 0;
+let current; // the page in use, for a screenshot if the walk fails
 async function shot(page, name) {
   if (!shots) return;
   fs.mkdirSync(shots, { recursive: true });
@@ -33,7 +34,7 @@ async function main() {
     ? { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }
     : { viewport: { width: 1280, height: 900 } };
   const ctx = await browser.newContext({ ignoreHTTPSErrors: true, ...device });
-  const page = await ctx.newPage();
+  const page = (current = await ctx.newPage());
   const problems = [];
   page.on("pageerror", (e) => problems.push(`page error: ${e.message}`));
   page.on("console", (m) => m.type() === "error" && problems.push(`console: ${m.text()}`));
@@ -98,7 +99,15 @@ async function main() {
     await page.waitForTimeout(1500);
     await shot(page, "h9-getting-ready");
   }
-  await page.waitForURL("**/admin/seed/welcome", { timeout: 900_000 });
+  // If the setup fails, H9 says why (with the script's details): stop there, with that.
+  const failed = page.locator(".alert[role=alert]");
+  await Promise.race([
+    page.waitForURL("**/admin/seed/welcome", { timeout: 900_000 }),
+    failed.waitFor({ timeout: 900_000 }).then(async () => {
+      const why = await failed.locator(".alert-t, .alert-d, pre").allTextContents();
+      throw new Error(`Hello could not set up ${facility}:\n  ${why.join("\n  ")}`);
+    }),
+  ]);
   await page.getByRole("heading", { name: "Welcome to Care, Asha." }).waitFor({ timeout: 60_000 });
   await shot(page, "w1-welcome");
   const env = await (await page.request.get(base + "/runtime-env.js")).text();
@@ -159,7 +168,7 @@ async function main() {
 
   step("Hello is closed now");
   const fresh = await browser.newContext({ ignoreHTTPSErrors: true });
-  const other = await fresh.newPage();
+  const other = (current = await fresh.newPage());
   await other.goto(base + "/");
   await other.waitForURL("**/login");
   const st = await (await other.request.get(base + "/_seed/setup/state")).json();
@@ -181,7 +190,8 @@ async function main() {
   step("PASS");
 }
 
-main().catch((e) => {
+main().catch(async (e) => {
   console.error(e);
+  if (current) await shot(current, "failed").catch(() => {});
   process.exit(1);
 });
