@@ -51,7 +51,9 @@ get "$base/SHA256SUMS" "$tmp/SHA256SUMS" || fail "cannot download $base/SHA256SU
 
 want="$(grep " care-seed_linux_$arch\$" "$tmp/SHA256SUMS" | cut -d' ' -f1)"
 have="$(sha256sum "$tmp/care" | cut -d' ' -f1)"
-[ -n "$want" ] && [ "$want" = "$have" ] || fail "the download does not match SHA256SUMS; try again."
+if [ -z "$want" ] || [ "$want" != "$have" ]; then
+  fail "the download does not match SHA256SUMS; try again."
+fi
 
 chmod 0755 "$tmp/care"
 $sudo install -m 0755 "$tmp/care" /usr/local/bin/care
