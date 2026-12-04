@@ -1,48 +1,67 @@
-# care-pi
+# CARE Seed
 
-care-pi is a self-hosted CARE for a small clinic or pharmacy.
-It runs on a Raspberry Pi with as little as 2 GB of RAM.
-CARE consists of the `ohcnetwork/care` backend and the `ohcnetwork/care_fe` frontend.
-A Go agent reads one file, `/etc/care-pi/config.yaml`.
-The agent renders podman quadlet units, env files, and a Caddyfile from this file.
-Then the agent applies them.
-A second `apply` with the same file changes nothing.
-A web console, a `curl | sh` installer, and a Pi image are planned.
-care-pi is an independent project.
+*Plant CARE anywhere.*
 
-Status: Phase 1 in progress. Only the `care-pi version` command works today.
+CARE Seed puts [CARE](https://github.com/ohcnetwork/care), the open-source EMR of the Open Healthcare Network, on a small
+Linux box: a Raspberry Pi, a Radxa board, an old PC. One command sets it up; staff open `https://<box>.local` from any
+phone or computer on the clinic's network.
 
-## Layout
+A seed is small, cheap and planted locally, and it grows into something larger. Every clinic runs a seed: one of many
+small deployments, each a node of the Open Healthcare Network.
 
-| Directory | Holds | Phase |
-|---|---|---|
-| `agent/` | Go code of the `care-pi` CLI and agent | 1 |
-| `console/` | Web console (React, Vite, careui) | 2 |
-| `quadlets/` | Templates for quadlet units, env files, and the Caddyfile | 1 |
-| `images/` | Containerfiles that we publish | 1 |
-| `solutions/` | One directory for each solution (plug set and env defaults) | 1, 4 |
-| `installer/` | `install.sh` for Debian-family hosts | 1 |
-| `image/` | Raspberry Pi image build, first-boot units, Imager `os_list.json` | 5 |
-| `docs/` | Operator and developer documentation | all |
-| `.github/` | CI workflows | all |
+## Install
 
-The Go module is at the repository root. Its path is `github.com/rithviknishad/care-pi`.
+On Debian 13, Raspberry Pi OS (trixie), Armbian (trixie) or Ubuntu 24.04 and newer, with 2 GB of RAM or more:
 
-## Quick start for developers
-
-Install Go 1.26 or later. Then run these commands:
-
-```sh
-make build
-make test
-bin/care-pi version
+```bash
+curl -fsSL get.ohc.network | sh
 ```
 
-To cross-build the Linux binaries, run `make build-linux`.
-The output is `bin/care-pi_linux_arm64` and `bin/care-pi_linux_amd64`.
-The other targets are `vet`, `lint`, `fmt`, `tidy`, and `clean`.
+Until `get.ohc.network` serves the installer, use
+`curl -fsSL https://github.com/rithviknishad/care-seed/releases/latest/download/install.sh | sh`. The script asks for
+sudo, checks the download's SHA-256 and runs `care up`, which installs podman, starts Care and prints its
+address. The first start prepares the database and takes several minutes. Then make the first account:
 
-## Plans
+```bash
+sudo care manage createsuperuser
+```
 
-Read `plans/README.md` first.
-Then read `plans/09-handoff.md`. It states the decisions, the measured facts, and the next steps.
+Each device trusts the box once, so Care opens without a warning: open `http://<box>.local/_seed/ca.crt` on the
+device, or see the box page at `https://<box>.local/_seed/`.
+
+## Use
+
+| Command | Does |
+|---|---|
+| `care status` | What runs, the versions, the last backup |
+| `care logs [api\|worker\|beat\|db\|redis\|s3\|caddy] [-f]` | Logs |
+| `care doctor` | Checks the box and says what to fix |
+| `care update` | Installs the latest Care; backs up first and goes back by itself if Care does not start |
+| `care backup` / `care backups` / `care restore <dir\|latest>` | Backups (also daily at 02:30) |
+| `care rollback` | Back to the versions and data from before the last update |
+| `care up` | Repairs the box and applies changes to `/etc/care/config.yaml` |
+| `sudo care down` | Stops Care; `care up` starts it again |
+
+More: [docs/install.md](docs/install.md), [docs/operate.md](docs/operate.md), [docs/configure.md](docs/configure.md).
+
+## How it works
+
+CARE Seed runs upstream's own artifacts and nothing else of its own but one Go binary:
+
+- `ghcr.io/ohcnetwork/care:latest` (the API, the worker and the scheduler), with `postgres:17-alpine`,
+  `redis:8-alpine`, `versity/versitygw` (S3 files on the disk) and `caddy:2-alpine` (HTTPS);
+- `ghcr.io/ohcnetwork/care_fe-build:develop`, care_fe's prebuilt web app, with a `runtime-env.js` written by CARE Seed;
+- `care`, which writes podman quadlets, Caddy's config and Care's settings, pins every image by digest, and runs
+  backups and updates.
+
+Plan and decisions: [plans/10-slim-down.md](plans/10-slim-down.md). Onboarding inside Care:
+[plans/11-onboarding.md](plans/11-onboarding.md).
+
+## Develop
+
+```bash
+go test ./...
+test/box/run.sh          # a full install in a throwaway systemd container (Docker, privileged)
+```
+
+CARE Seed is an independent project, not an official part of the Open Healthcare Network.

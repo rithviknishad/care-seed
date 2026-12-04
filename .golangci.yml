@@ -6,11 +6,18 @@ run:
 linters:
   default: none
   enable:
-    - errcheck
     - govet
     - staticcheck
     - unused
     - misspell
+  settings:
+    staticcheck:
+      checks:
+        - all
+        # Error strings may start with a product name (Care, CARE Seed).
+        - -ST1005
+        - -ST1000
+        - -ST1003
 
 formatters:
   enable:

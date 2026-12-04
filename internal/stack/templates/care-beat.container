@@ -1,0 +1,37 @@
+# Written by CARE Seed. Celery beat; upstream's script migrates the database first, so the API and
+# the worker start after this unit is healthy.
+[Unit]
+Description=Care scheduler and database migrations
+PartOf=care.target
+Wants=care-db.service care-redis.service
+After=care-db.service care-redis.service
+
+[Container]
+ContainerName=care-beat
+Image={{index .Images "care"}}
+Network=care.network
+# Upstream scripts run gunicorn/celery under bash, which ignores SIGTERM as PID 1: an init
+# passes the signal on, so stops and updates are quick and clean.
+RunInit=true
+# StopTimeout= needs podman 5; this works on 4.9 too.
+PodmanArgs=--stop-timeout=30
+EnvironmentFile={{.P.CareEnv}}
+EnvironmentFile={{.P.Secrets}}
+Exec=bash /app/celery_beat.sh
+HealthCmd=/app/healthcheck.sh
+HealthInterval=10s
+HealthStartPeriod=1800s
+HealthRetries=6
+Notify=healthy
+
+[Service]
+MemoryMax={{.Mem.beat}}
+MemorySwapMax=128M
+Restart=always
+RestartSec=10
+SuccessExitStatus=143
+# The first migrate runs about 850 migrations; slow boards need the time.
+TimeoutStartSec=2400
+
+[Install]
+WantedBy=care.target

@@ -1,0 +1,8 @@
+# Written by CARE Seed. Starts Care and everything it needs.
+[Unit]
+Description=Care (CARE Seed)
+Wants=care-seed.service network-online.target
+After=network-online.target time-sync.target
+
+[Install]
+WantedBy=multi-user.target

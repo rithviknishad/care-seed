@@ -1,0 +1,11 @@
+# Written by CARE Seed. On only when update.auto is true in /etc/care/config.yaml.
+[Unit]
+Description=CARE Seed nightly update
+
+[Timer]
+OnCalendar=*-*-* {{.UpdateAt}}:00
+Persistent=true
+RandomizedDelaySec=20m
+
+[Install]
+WantedBy=timers.target

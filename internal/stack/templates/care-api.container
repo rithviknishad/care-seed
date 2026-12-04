@@ -1,0 +1,40 @@
+# Written by CARE Seed.
+[Unit]
+Description=Care API
+PartOf=care.target
+Wants=care-beat.service care-s3.service
+After=care-beat.service care-s3.service
+
+[Container]
+ContainerName=care-api
+Image={{index .Images "care"}}
+Network=care.network
+# Upstream scripts run gunicorn/celery under bash, which ignores SIGTERM as PID 1: an init
+# passes the signal on, so stops and updates are quick and clean.
+RunInit=true
+# StopTimeout= needs podman 5; this works on 4.9 too.
+PodmanArgs=--stop-timeout=30
+# For the agent (health, setup).
+PublishPort=127.0.0.1:9000:9000
+EnvironmentFile={{.P.CareEnv}}
+EnvironmentFile={{.P.Secrets}}
+Exec=bash /app/start.sh
+HealthCmd=/app/healthcheck.sh
+HealthInterval=10s
+HealthStartPeriod=300s
+HealthRetries=6
+Notify=healthy
+
+[Service]
+# Start after beat has migrated the database. podman 5 also orders this through Notify=healthy on
+# beat, but podman 4.9 (Ubuntu 24.04) ignores Notify=healthy in quadlets.
+ExecStartPre={{.P.Bin}} wait-healthy care-beat
+MemoryMax={{.Mem.api}}
+MemorySwapMax=128M
+Restart=always
+RestartSec=10
+SuccessExitStatus=143
+TimeoutStartSec=2400
+
+[Install]
+WantedBy=care.target

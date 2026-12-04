@@ -1,0 +1,24 @@
+# Written by CARE Seed.
+[Unit]
+Description=Care cache and task queue (Redis)
+PartOf=care.target
+
+[Container]
+ContainerName=care-redis
+Image={{index .Images "redis"}}
+Network=care.network
+Volume={{.P.RedisData}}:/data:Z
+Exec=redis-server --save 60 1000
+HealthCmd=redis-cli ping
+HealthInterval=5s
+HealthRetries=10
+Notify=healthy
+
+[Service]
+MemoryMax={{.Mem.redis}}
+Restart=always
+RestartSec=5
+TimeoutStartSec=300
+
+[Install]
+WantedBy=care.target

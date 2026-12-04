@@ -1,0 +1,307 @@
+# 10 — CARE Seed: Care on any small Linux box
+
+**CARE Seed** (repository `care-seed`, CLI `care`). *Plant CARE anywhere.* A seed is small, cheap and planted locally,
+and it grows into something larger: millions of tiny deployments, each one a node of the Open Healthcare Network. In
+use: `curl -fsSL get.ohc.network | sh`, then `care up`; every clinic runs a "seed". It suits community words such as
+"seed a clinic", "seed images" for a Pi or a Radxa, and "seed kits". Named by the owner on 2026-12-04 (first as Diya,
+the same day renamed CARE Seed). Care's own branding stays on everything staff see (plan 11 §10 item 9).
+
+Written 2026-12-03; renamed and phase 1 started 2026-12-04. This plan replaces plans 00–09 as the direction of the project. Plans 00–09 stay in git history
+for their measurements (memory numbers, Care runtime facts). Where this file disagrees with them, this file wins.
+
+## 1. What changed upstream
+
+| Fact | Evidence (checked 2026-12-03) | Consequence |
+|---|---|---|
+| care_fe reads its `REACT_*` settings at runtime from `/runtime-env.js` | ohcnetwork/care_fe#17239, merged 2026-11-22 | No per-clinic FE build. We write one small file. |
+| care_fe publishes its build as an OCI artifact | ohcnetwork/care_fe#17245, merged 2026-11-23. `ghcr.io/ohcnetwork/care_fe-build:develop` is public: one 14.7 MB `tar.gz` layer, revision `ef60eab` (develop head), 23 MB unpacked, ships an empty `runtime-env.js` | No FE build, on the device or in our CI. |
+| `REACT_ENABLED_APPS` is runtime and accepts root-relative URLs (`org/repo@/plugs/x`) | `src/Utils/careApps.ts` on develop | FE plugs can be turned on without a build, and O7 (host-bound plug URLs) is gone. Component overrides (`REACT_MFE_REGISTERED_COMPONENTS`) stay build-time, so we use none. |
+| Care 3.1 lives on `develop` | `ghcr.io/ohcnetwork/care:latest` = develop `cdc603d`, built 2026-12-02, `linux/arm64` + `linux/amd64` | No Care image of our own. |
+
+So everything we built to get Care onto a box (FE builds, solution images, plug bundles, locks) is now upstream's job.
+
+## 2. Goals
+
+1. **Setup in minutes, without a terminal.** Flash an image (or run one command), open `https://care.local`, answer a
+   few questions in a welcome flow, and land in Care signed in, with a facility that suits a clinic or a pharmacy.
+2. **Any board, any Debian-family Linux.** The board is a profile, not a code path. First new board: Radxa ZERO 3E
+   (read-only root on the SD card, all writes on a USB SSD).
+3. **Few parts.** Upstream images only. One binary of ours. No service we have to operate for a box to work.
+
+Non-goals for now: multi-node, PITR, off-site backup, remote access, Wi-Fi management, telemetry, WAF. Each can come
+back later as an optional piece, if a clinic needs it.
+
+## 3. Target architecture
+
+```mermaid
+flowchart LR
+    B["Staff browser"] -->|https :443| C
+    subgraph Box["Any Linux box (podman ≥ 4.4, systemd)"]
+        A["care (Go binary)\nCLI + setup/box API\n/run/care/seed.sock"]
+        subgraph Net["podman network: care"]
+            C["caddy:2-alpine\nTLS (own name-constrained CA)\nFE files, runtime-env.js, proxy"]
+            API["care:latest api"]
+            W["care:latest worker"]
+            BT["care:latest beat (migrates)"]
+            DB["postgres:17-alpine"]
+            R["redis:8-alpine"]
+            S3["versitygw"]
+        end
+        FE["/var/lib/care/fe/current\n(care_fe-build:develop)"]
+    end
+    C -->|/api, /static| API
+    C -->|/buckets| S3
+    C -->|/_seed/*| A
+    C --> FE
+    API --> DB & R & S3
+```
+
+### 3.1 Containers (all upstream)
+
+| Unit | Image | Notes carried over from plans 01/08 |
+|---|---|---|
+| `care-db` | `postgres:17-alpine` | `max_connections` ≤ 40, small `work_mem`; `MemorySwapMax=0` |
+| `care-redis` | `redis:8-alpine` | alpine uses libc malloc: no 16 KB page problem (SP1) |
+| `care-s3` | `versity/versitygw` | posix backend; `VGW_REGION` must equal `BUCKET_REGION`; the agent creates the two buckets (patient, facility; develop's report files use the patient bucket); the facility bucket gets anonymous `GetObject` |
+| `care-api` / `care-worker` / `care-beat` | `ghcr.io/ohcnetwork/care:latest` | upstream `start.sh`, `celery_worker.sh`, `celery_beat.sh`; beat runs `migrate` first, so api/worker start after beat is healthy |
+| `care-caddy` | `caddy:2-alpine` | publishes 80/443; serves the FE bundle; `default_sni <LAN IP>` so "type the IP" works; `flush_interval -1` for S3 |
+
+Network: one podman network `care` (`.network` quadlet) instead of a pod. Reason: quadlet `.pod` needs podman 5.0,
+and Ubuntu 24.04 LTS ships podman 4.9. Containers reach each other by name. Only Caddy publishes ports; the API is
+also published on `127.0.0.1:9000` for the agent. (A host network was rejected: upstream gunicorn binds `0.0.0.0:9000`.)
+
+Memory caps scale from RAM at install time, using the measured numbers of plan 01 §8 (2 GB → 2 gunicorn workers and
+1 celery child; 4 GB and more → 3 and 2). No sizing question in the setup flow.
+
+### 3.2 On the disk
+
+| Path | Holds |
+|---|---|
+| `/usr/local/bin/care` | the binary |
+| `/etc/care/config.yaml` | about 10 keys: hostname, channel (image refs), backup schedule, FE runtime overrides |
+| `/etc/care/secrets.env` | 0600: Django secret key, JWKS, database password, S3 keys |
+| `/etc/containers/systemd/care-*.{container,network}` | rendered quadlets |
+| `/var/lib/care/{db,s3,redis}` | data (bind mounts) |
+| `/var/lib/care/fe/<digest>/`, `fe/current` | FE bundles; `runtime-env.js` is written into each |
+| `/var/lib/care/backups/` | local backups (or a mounted backup disk) |
+| `/var/lib/care/state.json` | resolved image digests, setup done, last update and backup |
+
+Units of ours: `care-seed.service` (the agent), `care-backup.timer`, optional `care-update.timer`. About 10 in all, down
+from about 30.
+
+### 3.3 HTTPS
+
+HTTPS stays mandatory: care_fe needs a secure context (service worker, `crypto` APIs, camera). The agent makes a
+name-constrained root CA (`.local`, the LAN IPs) and gives it to Caddy (`pki` with our root; Caddy issues the leaf
+certificates). The setup flow has a "Trust this box on your devices" step with a QR code, the root download, and
+steps per OS.
+
+Public names with real certificates (no trust step on each device) come back in phase 4 as an option, see §11.
+
+## 4. The `care` binary
+
+One static Go binary for `linux/amd64` and `linux/arm64`. Budget: about 5k lines, down from 54k.
+
+| Command | Does |
+|---|---|
+| `care up` | Checks the OS, installs `podman`, `avahi-daemon`, `rsync` with the distro package manager, writes config, secrets, quadlets, pulls images, fetches the FE bundle, starts. Idempotent: the same command repairs a box. `--image <root>` prepares an OS image offline (no start). |
+| `care serve` | The setup and box API on `/run/care/seed.sock` (Caddy proxies `/_seed/*`), with the web UI embedded. |
+| `care status` / `logs` / `doctor` | What runs, what failed, and what to do. |
+| `care update` | §7. |
+| `care backup` / `restore` | §8. |
+
+Packages: `host` (OS detection, packages, disks), `stack` (render quadlets and Caddyfile, apply, health),
+`oci` (registry digest lookup and blob download, no skopeo or oras), `fe` (bundle and `runtime-env.js`),
+`setup` (templates, the setup script runner), `backup`, `update`, `server`.
+
+## 5. First-run experience
+
+> **Superseded by [plan 11](11-onboarding.md)** (2026-12-04): the owner prefers the setup inside Care. Plan 11 splits it
+> into a short pre-login "Hello" served by the `care` agent and a Setup Assistant inside Care (an FE plug), and runs the setup
+> script through `manage.py shell -c` without a mount. The text below is the original proposal.
+
+A welcome flow at `https://<box>/_seed/setup`, in the spirit of a new Mac: one question per screen, motion between
+screens, nothing technical unless asked.
+
+1. **Welcome** — language.
+2. **What is this box for?** — Clinic, Pharmacy, or Blank (the solution templates, §6).
+3. **Your facility** — name, phone, address, state and district.
+4. **Your account** — name, username, password. It becomes the Care superuser and the facility admin.
+5. **Your team** (optional) — staff with a role each; initial passwords shown once.
+6. **Storage** (only on boards that need it) — "Use this 256 GB SSD for Care? It will be erased." Explicit confirm.
+7. **Devices** — the address (`https://care.local` and the IP), a QR code, and the trust step.
+8. **Setting up** — real progress: database, Care preparing (first migrate), creating your facility.
+9. **Done** — "Open Care" lands in Care already signed in (the agent signs in with the new account and hands the
+   tokens to the browser the way care_fe stores them).
+
+Timing: the stack starts at first boot, so the first `migrate` (about 850 migrations; estimated at about 4 min on
+a Pi 5 and not yet measured, plan 09 §8v; slower on an RK3566) runs while the operator fills screens 1–7.
+
+Access: the setup endpoints are open only until setup is done, like Home Assistant's onboarding (first visitor
+on the LAN sets the box up). After that, the box page (`/_seed/`: status, update, backup, restart) accepts any Care
+superuser: the browser sends the Care access token from `localStorage` and the agent checks it against
+`/api/v1/users/getcurrentuser/`. No second account system.
+
+How the facility is made: the agent mounts a Python setup script (embedded in the binary) and the chosen template
+into `care-api`, and runs it with `manage.py shell`. It is the logic of `plugs/care_pi_onboarding/services/`
+without the plug: no image build, no migrations, no URLs, one transaction. The script uses Care's ORM and resource
+specs, so it follows `develop`; a nightly CI job runs it against `care:latest` to catch breaks early.
+
+## 6. Solution templates
+
+One YAML file per solution, embedded in the binary (`templates/clinic.yaml`, `templates/pharmacy.yaml`):
+facility type, departments, rooms, roles, questionnaires, value sets, starter catalog, and FE runtime settings
+(`REACT_ENABLED_APPS`, locales, feature flags). Adding a solution is adding a file. The data starts from the fixtures
+of `care_pi_onboarding` (roles, questionnaires, value sets, catalog, facility templates).
+
+## 7. Updates
+
+Track `develop` for both parts: `ghcr.io/ohcnetwork/care:latest` and `ghcr.io/ohcnetwork/care_fe-build:develop`.
+The channel is two image references in `config.yaml`, so a release tag can replace them later.
+
+`care update`: resolve both digests → if changed, pull the image and fetch the bundle while Care runs → backup →
+stop api, worker, beat → point the quadlets at the new digest, switch `fe/current` → start (beat migrates) → health
+check → keep the previous digests for rollback. On failure: previous digests, previous FE, restore the pre-update
+backup. Quadlets always reference digests, so a reboot never changes the version. Auto-update (a nightly timer) is
+off by default.
+
+## 8. Backups
+
+`care backup`: `pg_dump -Fc` from `care-db`, the S3 directory with `rsync --link-dest` (incremental, hard links),
+and `/etc/care`. To `/var/lib/care/backups/<time>/` or a backup disk. Keep 14 by default. Daily timer and before each
+update. `care restore <dir>` puts a box (or a new box) back.
+
+Dropped: pgBackRest, restic, WAL archiving, SFTP and S3 destinations, the recovery key. A clinic loses at most one
+day; that is the price of the simplicity, and off-site backup can come back in phase 4.
+
+## 9. Install paths
+
+1. **`curl -fsSL <url>/install.sh | sudo sh`** — about 60 lines: detect the architecture, download the binary from
+   GitHub Releases, check its SHA-256, run `care up`. Works on Debian 13, Raspberry Pi OS and Armbian trixie,
+   Ubuntu 24.04 and newer, Fedora (later).
+2. **`.deb` (and `.rpm`)** — the same binary packaged with nfpm, `Depends: podman`, attached to each release:
+   `sudo apt install ./care-seed_<v>_arm64.deb`. A hosted apt repository (`sudo apt install care-seed` with no file) needs a
+   signed repository we would host; not now.
+3. **Board images** — §10.
+
+Answer to "apt package or curl script": the binary is the product, and both are thin wrappers around `care up`.
+The curl script comes first because it needs no repository and works on every distro. The `.deb` is a cheap
+follow-up from the same release.
+
+## 10. Boards and images
+
+A board is a profile in `boards/<board>.conf`: base image URL and SHA-256, architecture, root partition, and a
+storage profile. One builder customizes the vendor's own image instead of building an OS (pi-gen goes):
+download → grow → loop mount → chroot → `care up --image` → pre-pull images and the FE bundle → shrink → xz.
+
+| Board | Base | Storage profile | Notes |
+|---|---|---|---|
+| `rpi` (Pi 4, Pi 5) | Raspberry Pi OS Lite trixie arm64 | `rw`: everything on the boot disk (SSD/NVMe recommended) | Keeps Imager customization (cloud-init) and the Imager repository JSON |
+| `radxa-zero3` (ZERO 3E, 2 GB or more) | Armbian trixie minimal | `ro-root`: SD read-only, data on a USB SSD | The USB 3.0 port supplies at most 500 mA: use a self-powered SSD enclosure or hub. 1 GB boards are too small for Care. |
+| `generic` (x86-64, other arm64) | none | `rw` | `install.sh` on a Debian or Ubuntu install |
+
+`ro-root` design (to prove in a phase 3 spike):
+
+- The root file system on the SD is read-only, with a RAM overlay for the OS's own writes (`overlayroot` or
+  systemd mounts; check which works on Armbian trixie).
+- The image carries the pre-pulled images in a read-only podman `additionalimagestores` on the SD. Writable container
+  storage, `/var/lib/care`, `/etc/care`, and the journal live on the SSD.
+- At first boot without an SSD, the setup flow asks for one (§5, screen 6). The SSD is mounted by UUID with a
+  `.mount` unit that the Care units require.
+- OS updates: remount read-write, `apt upgrade`, back to read-only, inside `care update --os`.
+
+## 11. What goes, and what replaces it
+
+| Goes | Size today | Replaced by |
+|---|---|---|
+| Console (React) | 47.6k lines | the welcome flow and a one-page box page (budget about 4k lines) |
+| Agent (Go) | 54k lines + 19.6k test lines, 40 packages | `care`, about 5k lines |
+| Own images: `care` (solution), `caddy` (acmedns, Coraza), `postgres-pgbackrest`, `care-test` | 4 | upstream images |
+| FE builds on the device and in CI, FE bundles, plug bundles, GitHub Pages | | `care_fe-build` + `runtime-env.js` |
+| Solution locks, the index, minisign, calendar versions | | two image references + digests in `state.json` |
+| `plugs/care_pi_onboarding` and `_fe` | | the setup script + templates + the welcome flow |
+| Agent auth (argon2id, recovery codes, TOTP, sessions, claim codes) | 2.3k lines | open setup, then Care superuser tokens |
+| pgBackRest + restic + destinations + recovery key, PITR restore | 5.8k lines | `pg_dump` + `rsync` |
+| Firewall management, rollback timer, allow-ports | | nothing: only 80/443 (and SSH) listen |
+| WAF, telemetry (vmagent, node_exporter), metrics endpoint | | nothing |
+| Clock gate, RTC detection | | `After=time-sync.target`, plus "set the time from this browser" in setup if NTP is not synced |
+| Privilege-split helper | 1.2k lines | nothing (the agent listens only on a unix socket behind Caddy) |
+| Tailscale, Wi-Fi, multihost | | nothing for now |
+| DNS/ACME Worker (`services/dns`) | 50 files | phase 4 option, see below |
+| pi-gen image build | | the generic image customizer |
+| CI: 13 workflows | | `ci`, `release` (binary, `.deb`), `image` (per board), `setup-nightly` |
+| Docs 12.2k lines, plans 00–09 | | `README`, `docs/install.md`, `docs/boards.md`, `docs/operate.md`, this plan |
+
+Kept as knowledge (copied into the new code, not as code): the Care environment variables, the versitygw region
+and bucket-policy quirks, the Caddy routes, the measured memory caps, the onboarding fixtures and their idempotent
+"find or make" rules, and the Imager repository JSON.
+
+## 12. Phases
+
+| Phase | Delivers | Done when |
+|---|---|---|
+| 1. Core | `care` binary (`install`, `status`, `update`, `backup`, `restore`), quadlets, Caddy, FE bundle, `install.sh`, release workflow. Old trees deleted on the branch. | `curl … \| sh` on a fresh Pi OS trixie (lumine) and on Ubuntu 24.04 amd64 gives a working Care at `https://<host>.local` in one command; `care update` and a backup/restore round trip work. |
+| 2. Welcome | setup script + `clinic` and `pharmacy` templates, the welcome flow, the box page, the nightly setup CI job | A person who never saw Care sets up a clinic on lumine in under 10 minutes (stopwatch), ends signed in, staff can sign in from a phone. |
+| 3. Boards | image customizer, `rpi` and `radxa-zero3` profiles, `ro-root` spike and implementation, `.deb` | Both images boot to the welcome flow offline; the Radxa root stays read-only after a week of use (`findmnt /`), the SSD holds all writes. |
+| 4. Options | public names with real certificates, off-site backup, auto-update, remote access | each optional and off by default |
+
+Phase 4 note on public names: the Worker in `services/dns` already gives a name and DNS-01 challenges. To keep the
+upstream Caddy, the device would send a CSR and get the certificate back (the key never leaves the box), instead of
+running Caddy's acmedns module. Until then the Worker can be kept running or stopped; nothing in phases 1–3 needs it.
+
+## 12a. Phase 1 as built (2026-12-04, branch `diya`)
+
+About 3.7k lines of Go (plus 0.4k of tests) in `cmd/care` and `internal/{paths,files,config,state,host,oci,fe,pki,stack,box,backup,server}`;
+one dependency (`gopkg.in/yaml.v3`). Where it differs from the sections above:
+
+| Topic | As built | Why |
+|---|---|---|
+| podman | 4.9 or newer (not 4.4) | `Notify=healthy` and `.network` quadlets as tested; 4.9 is Ubuntu 24.04's; Debian 12 (4.3) is out either way |
+| Secrets | `/etc/care/secrets.env` (0600) read with `EnvironmentFile=`, not podman secrets | one file, no secret store to keep in step |
+| Starting page | the agent keeps `/run/care/starting` while the API does not answer; Caddy then serves `/_seed/starting` | staff see "Care is getting ready" during the first migrate and updates, not errors |
+| `DJANGO_ALLOWED_HOSTS` | `["*"]`; `CSRF_TRUSTED_ORIGINS` `https://*.local` + names | Caddy only answers for the box's names; a new DHCP address must not need an API restart |
+| New addresses | the agent re-renders the Caddyfile every minute and reloads Caddy if the LAN IPs changed | |
+| Backups | also hold the root CA, secrets and config; restore keeps this box's database login and pins the backup's versions | a restored or replacement box keeps device trust; the schema matches the code |
+| Rollback | `care rollback` = restore the newest `pre-update` backup; a failed `care update` does it by itself | one mechanism for both |
+| First account | `sudo care manage createsuperuser` (any `manage.py` command) | the welcome flow is phase 2 |
+| Extra commands | `care render <dir>` (CI renders the files and checks them with podman 4.9's quadlet generator and `caddy validate`), `care uninstall [--purge]` | |
+| Test box | `test/box/run.sh [debian:trixie\|ubuntu:24.04]`: a privileged systemd container running the real install | no hardware needed for the install path |
+| Start order on podman 4.9 | its quadlet ignores `Notify=healthy` (the unit is active at once), so `care-api` and `care-worker` run `ExecStartPre=care wait-healthy care-beat`; "ready" = the API answers **and** podman sees beat and the API healthy | found on Ubuntu 24.04: Care answered while migrations still ran |
+| Stops | Care's containers run with `RunInit=true` (catatonit) and `--stop-timeout=30` (`StopTimeout=` needs podman 5) | upstream's scripts run gunicorn/celery under `bash`, which ignores SIGTERM as PID 1 |
+| Packages | `podman netavark aardvark-dns catatonit nftables iptables avahi-daemon libnss-mdns rsync`, without recommends | netavark needs `nft`; `RunInit` needs catatonit |
+| Failures | `care up` checks that quadlet made every unit (and shows quadlet's error if not); waiting stops early when a unit keeps crashing, with its log; `care up` restarts units stuck failing | no 40-minute waits on a broken box |
+
+### Phase 1 test results (2026-12-04, arm64 test boxes on Docker Desktop)
+
+| Check | Debian 13 (podman 5.4) | Ubuntu 24.04 (podman 4.9.3) |
+|---|---|---|
+| `care up` on a fresh box to "Care is ready" (images cached; apt not counted on Ubuntu) | 115 s | 81 s from an empty database |
+| HTTPS with the box's CA (leaf from Caddy's intermediate), HTTP → HTTPS, CA download over HTTP, starting page during migrate | pass | pass |
+| Care's web app (upstream bundle + `runtime-env.js`) loads and calls the API on the same origin; login + `getcurrentuser` through Caddy | pass | pass (API) |
+| S3: buckets made by the agent, Care's signed URLs through Caddy, facility bucket public, patient bucket 403 | pass | pass |
+| Backup → change → `care restore latest` → data back | pass, 18–22 s | pass, 22 s |
+| `care update` from `care:latest-1323` to `latest` (migrations, data kept, pre-update backup, pins) | pass, 29 s | not run |
+| `care rollback` | pass | not run |
+| Broken update (an image that cannot run) rolls back by itself | pass, 82 s | not run |
+| `care doctor` after all of the above | pass | pass |
+
+The runs above used the earlier names (`diya install`, `diya-*`). After the rename to CARE Seed the Debian box was
+run again from scratch: `care up` to "Care is ready" in 112 s; status, doctor, the root named `Care · <host>`, the box
+and "getting ready" pages, and backup → restore (27 s) pass. `care down` stops every unit and `care up` starts them
+again, and a `care up` with a new binary restarts the agent (only then).
+
+Not yet tested: real hardware (lumine; needs the owner's go-ahead, D8), amd64, the curl one-liner (needs the
+repository renamed to `care-seed` and a first release), first-migrate time on a Pi 5 or an RK3566.
+
+## 13. Decisions taken (override any)
+
+| # | Decision | Why |
+|---|---|---|
+| D1 | The project is **CARE Seed** (`care-seed`); the CLI and binary are `care` (`care up` sets up, repairs and starts; `care down` stops); the package is `care-seed`; paths are `/etc/care`, `/var/lib/care` and `/run/care`; units and containers are `care-*`, with `care.target` and the agent `care-seed.service`; the agent's URLs are `/_seed/*` and the plug is `care_seed_fe`. The GitHub repository is renamed by the owner (the Go module and `install.sh` already say `rithviknishad/care-seed`), and `get.ohc.network` is to serve the latest `install.sh`. | The owner's names (2026-12-04, replacing Diya the same day). `care up` says what it does; on the box, everything is Care's. |
+| D2 | Rewrite on a branch; delete old trees there once the new path works. | The coupling in the old agent (render model, service layer) makes pruning slower than a rewrite. Tags `v0.3.x` keep the old code. |
+| D3 | Podman network, not a pod. | Ubuntu 24.04 LTS (podman 4.9). |
+| D4 | Setup open to the first visitor until done; Care superuser auth afterwards. | One account system; the same model as Home Assistant. |
+| D5 | Daily `pg_dump` backups, no PITR. | Simplicity; §8. |
+| D6 | Local name-constrained CA now; public certificates in phase 4. | No service to operate for a box to work. |
+| D7 | No backend plugs. FE plugs only through `REACT_ENABLED_APPS`. | Backend plugs need an image build. |
+| D8 | Existing devices (lumine, care.local, "clinic") are reflashed or reinstalled, with a `pg_dump` import if their data matters. No in-place migration from 0.3.x. | They are the owner's test devices. |

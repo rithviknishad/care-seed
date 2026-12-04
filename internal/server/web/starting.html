@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="refresh" content="5">
+<title>Care is getting ready</title>
+<link rel="icon" href="/_seed/static/seed.svg">
+<link rel="stylesheet" href="/_seed/static/seed.css">
+</head>
+<body>
+<main class="center" aria-live="polite">
+  <img class="logo" src="/_seed/static/care.svg" alt="Care">
+  <img class="sprout" src="/_seed/static/seed.svg" alt="">
+  <h1>Care is getting ready</h1>
+  <p class="muted">
+  {{- $beat := "" }}{{ range .S.Units }}{{ if eq .Name "care-beat" }}{{ $beat = .Health }}{{ end }}{{ end }}
+  {{- if ne $beat "healthy" }}Preparing the database. The first start takes several minutes; later starts are quick.
+  {{- else }}Starting Care…{{ end }}</p>
+  <p class="muted">This page opens Care by itself when it is ready.</p>
+</main>
+</body>
+</html>

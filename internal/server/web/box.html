@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>This box · {{.S.Name}}</title>
+<link rel="icon" href="/_seed/static/seed.svg">
+<link rel="stylesheet" href="/_seed/static/seed.css">
+</head>
+<body>
+<main>
+  <img class="logo" src="/_seed/static/care.svg" alt="Care">
+
+  <div class="card">
+    <h2>Care on {{.S.Name}}</h2>
+    {{ if .S.Ready }}<p class="pill ok">Running</p>{{ else }}<p class="pill warn">Getting ready</p>{{ end }}
+    <p><a class="btn" href="/">Open Care</a></p>
+    <div class="row"><span>Addresses</span><span>{{ range $i, $a := .S.Addresses }}{{ if $i }}, {{ end }}{{ $a }}{{ end }}</span></div>
+  </div>
+
+  <div class="card">
+    <h2>Trust this box on a device</h2>
+    <p class="muted">Each phone or computer trusts the box once, so Care opens without a warning.</p>
+    <ol>
+      <li>On the device, open <code>http://{{.Host}}/_seed/ca.crt</code> and save the file.</li>
+      <li>Android: Settings → Security → Encryption &amp; credentials → Install a certificate → CA certificate.</li>
+      <li>iPhone/iPad: Settings → Profile Downloaded → Install; then General → About → Certificate Trust Settings → turn it on.</li>
+      <li>Windows / macOS: open the file and trust it for websites.</li>
+    </ol>
+    <p><a class="btn secondary" href="/_seed/ca.crt">Download the certificate</a></p>
+    <div class="row"><span>SHA-256</span><code>{{.S.Fingerprint}}</code></div>
+  </div>
+
+  <div class="card">
+    <h2>Versions</h2>
+    <div class="row"><span>Care</span><code>{{ call .Short (index .S.Current.Images "care") }}</code></div>
+    <div class="row"><span>Care web app</span><code>{{ call .Short .S.Current.FE }}</code></div>
+    <div class="row"><span>CARE Seed</span><code>{{.S.Version}}</code></div>
+    <div class="row"><span>Last backup</span><span>{{ if .S.BackupAt.IsZero }}none yet{{ else }}{{ .S.BackupAt.Local.Format "2 Jan 2006, 15:04" }}{{ end }}</span></div>
+    {{ if .S.Available }}<div class="row"><span>Update</span><span>available: run <code>sudo care update</code></span></div>{{ end }}
+  </div>
+  <p class="foot"><img src="/_seed/static/seed.svg" alt="">CARE Seed · Plant CARE anywhere.</p>
+</main>
+</body>
+</html>

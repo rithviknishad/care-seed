@@ -1,0 +1,25 @@
+# Written by CARE Seed. Care keeps files in S3; versitygw stores them as plain files under {{.P.S3Data}}.
+[Unit]
+Description=Care file storage (versitygw)
+PartOf=care.target
+
+[Container]
+ContainerName=care-s3
+Image={{index .Images "s3"}}
+Network=care.network
+# For the agent, which creates the buckets.
+PublishPort=127.0.0.1:7070:7070
+Volume={{.P.S3Data}}:/data:Z
+# Must equal BUCKET_REGION in care.env, or Care's signed URLs fail.
+Environment=VGW_REGION={{.Region}}
+EnvironmentFile={{.P.Secrets}}
+Exec=posix /data
+
+[Service]
+MemoryMax={{.Mem.s3}}
+Restart=always
+RestartSec=5
+TimeoutStartSec=300
+
+[Install]
+WantedBy=care.target
