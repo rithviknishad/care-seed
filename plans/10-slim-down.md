@@ -293,15 +293,19 @@ run again from scratch: `care up` to "Care is ready" in 112 s; status, doctor, t
 and "getting ready" pages, and backup → restore (27 s) pass. `care down` stops every unit and `care up` starts them
 again, and a `care up` with a new binary restarts the agent (only then).
 
-The curl one-liner (`curl -fsSL get-care.rithviknishad.dev | sh`, release v0.4.0, a fresh Debian box with no image
-cache): it downloaded and checked the binary, installed podman, pulled the images and started Care, which reached
-"running" by itself. But `care up` reported "care-db keeps failing to start": for the first ~40 s every container
-failed with crun's "controller `pids` is not available", and `care up` called a crash loop after 5 restarts. That is
-likely a race in the nested test box (earlier runs did not hit it), but `care up` should not give up while systemd
-recovers: from v0.4.1 it waits 2 minutes before it calls a crash loop.
+The curl one-liner (`curl -fsSL get-care.rithviknishad.dev | sh`), 2026-12-04:
 
-Not yet tested: real hardware (lumine; needs the owner's go-ahead, D8), amd64, first-migrate time on a Pi 5 or an
-RK3566.
+| Where | Release | Result |
+|---|---|---|
+| Ubuntu 24.04.5 amd64, a fresh GitHub `ubuntu-24.04` VM (the release workflow's `install` job, every release) | v0.4.2 | pass: "Care is ready" 2 min 56 s after the download; `care doctor` all green but "no backup yet" |
+| Debian 13 arm64, the nested Docker test box with no image cache (`RELEASE=1 test/box/run.sh`) | v0.4.0, v0.4.1 | Care reaches "running" by itself, but `care up` reports a crash loop first |
+
+In the nested box, on the first install only, every container fails with crun's "controller `pids` is not available"
+until `care up` exits (40 s, then 2 min); a second `care up` in the same box is ready in 30 s with no such error, and
+the real VM never shows it. The cause inside the nested box is not pinned down. v0.4.1 makes `care up` wait 2 minutes
+before it calls a crash loop, which is enough for a real machine but not for that box.
+
+Not yet tested: real hardware (lumine; needs the owner's go-ahead, D8), first-migrate time on a Pi 5 or an RK3566.
 
 ## 13. Decisions taken (override any)
 
