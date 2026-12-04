@@ -3,6 +3,7 @@ name: release
 # A push of a tag vX.Y.Z builds care for linux/amd64 and linux/arm64 and publishes the GitHub
 # release with the binaries, SHA256SUMS and install.sh. install.sh downloads from
 # releases/latest/download/ (or releases/download/<tag>/ with SEED_VERSION).
+# Then the job install puts that release on a fresh Ubuntu 24.04 amd64 VM with the public one-liner.
 
 on:
   push:
@@ -41,3 +42,23 @@ jobs:
           pre=""
           case "$GITHUB_REF_NAME" in *-*) pre="--prerelease" ;; esac
           gh release create "$GITHUB_REF_NAME" dist/* --title "$GITHUB_REF_NAME" --generate-notes $pre
+
+  install:
+    # Installs the release just published on a fresh Ubuntu 24.04 amd64 VM, the way users do: the public one-liner.
+    needs: release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: curl -fsSL get-care.rithviknishad.dev | sh
+        run: curl -fsSL https://get-care.rithviknishad.dev | SEED_VERSION="$GITHUB_REF_NAME" sh
+      - name: Check
+        run: |
+          sudo care status
+          test "$(curl -sk -o /dev/null -w '%{http_code}' https://localhost/_seed/)" = 200
+          test "$(curl -sk -o /dev/null -w '%{http_code}' https://localhost/)" = 200
+          sudo care doctor || true   # a new box has no backup yet; print, don't fail
+      - name: Logs
+        if: failure()
+        run: |
+          sudo journalctl --no-pager -n 300 -u 'care-*'
+          sudo journalctl --no-pager | grep -E 'OCI runtime|not available' | tail -20 || true
