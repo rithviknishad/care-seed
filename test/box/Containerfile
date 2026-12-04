@@ -1,0 +1,12 @@
+# A throwaway "box" for testing CARE Seed end to end: Debian 13 with systemd as PID 1, so that
+# "care up" runs podman, quadlets and units the way it does on a real board.
+# Build and run it with test/box/run.sh (needs Docker or podman, privileged).
+ARG BASE=docker.io/library/debian:trixie
+FROM ${BASE}
+ENV container=docker
+RUN apt-get update -q \
+ && apt-get install -y -q --no-install-recommends systemd systemd-sysv dbus ca-certificates curl iproute2 procps \
+ && apt-get clean && rm -rf /var/lib/apt/lists/* \
+ && systemctl mask systemd-firstboot.service getty.target console-getty.service
+STOPSIGNAL SIGRTMIN+3
+CMD ["/sbin/init"]

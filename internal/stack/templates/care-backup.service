@@ -1,0 +1,10 @@
+# Written by CARE Seed.
+[Unit]
+Description=CARE Seed daily backup
+After=care.target
+
+[Service]
+Type=oneshot
+ExecStart={{.P.Bin}} backup --scheduled
+Nice=10
+IOSchedulingClass=idle

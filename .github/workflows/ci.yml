@@ -14,72 +14,55 @@ concurrency:
 
 jobs:
   go:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
-      - name: Vet
-        run: go vet ./...
-      - name: Test
-        run: go test ./...
-      - name: Contract tests through the privileged helper (allow-list check)
-        run: CARE_PI_TEST_HELPER=1 go test ./agent/internal/server
-      - name: Phase 4 end-to-end test with make-lock.sh (fake host, offline)
-        run: solutions/scripts/e2e-local.sh "${RUNNER_TEMP}/e2e-local"
+      - name: Web pages (Hello and the care_seed_fe plug; go:embed takes the build)
+        run: |
+          node --version
+          npm ci --prefix web --no-audit --no-fund
+          npm run --prefix web build
+      - name: Vet and test
+        run: |
+          go vet ./...
+          go test ./...
       - uses: golangci/golangci-lint-action@v9
         with:
           version: v2.15
-      - name: Check for the console
-        id: console
+      - name: Check the shell scripts
+        run: shellcheck install.sh test/box/*.sh
+      - name: Build
         run: |
-          if [ -f console/package.json ]; then echo "present=true" >>"$GITHUB_OUTPUT"; else echo "present=false" >>"$GITHUB_OUTPUT"; fi
-      - uses: actions/setup-node@v7
-        if: steps.console.outputs.present == 'true'
-        with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: console/package-lock.json
-      - name: Build the console
-        if: steps.console.outputs.present == 'true'
-        run: make console-build
-      - name: Cross-build for Linux
-        run: make build-linux
-        env:
-          CGO_ENABLED: "0"
-      - name: Upload care-pi_linux_arm64
-        uses: actions/upload-artifact@v7
-        with:
-          name: care-pi_linux_arm64
-          path: bin/care-pi_linux_arm64
-          if-no-files-found: error
-      - name: Upload care-pi_linux_amd64
-        uses: actions/upload-artifact@v7
-        with:
-          name: care-pi_linux_amd64
-          path: bin/care-pi_linux_amd64
-          if-no-files-found: error
+          for arch in amd64 arm64; do
+            CGO_ENABLED=0 GOOS=linux GOARCH=$arch go build -trimpath -o "dist/care-seed_linux_$arch" ./cmd/care
+          done
 
-  shell:
-    runs-on: ubuntu-latest
+  # Ubuntu 24.04 ships podman 4.9, the oldest podman CARE Seed supports: check the rendered quadlets
+  # with its quadlet generator, and the Caddyfile with the Caddy image CARE Seed runs.
+  render:
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
-      - name: Run shellcheck on installer scripts
-        run: find installer -name '*.sh' -type f -print0 | xargs -0 -r shellcheck
-      - name: Check the download path of the installer against the release workflow
-        run: sh installer/test-download.sh
-      - name: Check the firewall tables of the golden cases with nft -c (Phase 7)
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: Render the box's files
+        run: go run ./cmd/care render "${RUNNER_TEMP}/root"
+      - name: Quadlet generator (podman 4.9)
         run: |
-          sudo apt-get install -y -qq nftables >/dev/null
-          for f in agent/internal/render/testdata/golden/*/etc/care-pi/rendered/firewall/care-pi*.nft; do
-            sudo nft -c -f "$f"
-          done
-      - name: Run shellcheck on the solution scripts
-        run: find solutions/scripts -name '*.sh' -type f -print0 | xargs -0 -r shellcheck
-      - name: Run shellcheck on the image scripts
+          sudo apt-get install -y -q podman
+          podman --version
+          out="${RUNNER_TEMP}/units"; mkdir -p "$out"
+          QUADLET_UNIT_DIRS="${RUNNER_TEMP}/root/etc/containers/systemd" /usr/libexec/podman/quadlet -v "$out"
+          ls "$out"
+          for c in db redis s3 beat api worker caddy; do test -f "$out/care-$c.service"; done
+          test -f "$out/care-network.service"
+          systemd-analyze verify --man=false "$out"/care-*.service "${RUNNER_TEMP}/root/etc/systemd/system/"* 2>&1 | grep -v 'Unit .* not found\|is not executable' || true
+      - name: caddy validate
         run: |
-          find image -name '*.sh' -type f -print0 | xargs -0 -r shellcheck
-          shellcheck image/stage-care/03-firstboot/files/care-firstboot image/stage-care/03-firstboot/files/care-pi-led
+          root="${RUNNER_TEMP}/root"
+          docker run --rm -v "$root/etc/care/caddy:/etc/caddy:ro" -v "$root/etc/care/ca:/etc/care/ca:ro" \
+            docker.io/library/caddy:2-alpine caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile

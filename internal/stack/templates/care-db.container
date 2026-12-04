@@ -1,0 +1,32 @@
+# Written by CARE Seed.
+[Unit]
+Description=Care database (PostgreSQL)
+PartOf=care.target
+
+[Container]
+ContainerName=care-db
+Image={{index .Images "postgres"}}
+Network=care.network
+Volume={{.P.DBData}}:/var/lib/postgresql/data:Z
+Environment=POSTGRES_DB={{.DBName}}
+Environment=POSTGRES_USER={{.DBUser}}
+EnvironmentFile={{.P.Secrets}}
+Exec=postgres -c shared_buffers={{.PGBuffersMB}}MB -c max_connections=40 -c work_mem=4MB
+PodmanArgs=--shm-size=128m --stop-timeout=110
+HealthCmd=pg_isready -U {{.DBUser}} -d {{.DBName}}
+HealthInterval=5s
+HealthStartPeriod=60s
+HealthRetries=20
+Notify=healthy
+
+[Service]
+MemoryMax={{.Mem.db}}
+MemorySwapMax=0
+OOMScoreAdjust=-500
+Restart=always
+RestartSec=5
+TimeoutStartSec=900
+TimeoutStopSec=120
+
+[Install]
+WantedBy=care.target

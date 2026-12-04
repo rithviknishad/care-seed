@@ -1,0 +1,27 @@
+# Written by CARE Seed. HTTPS, the Care web app, and the routes to the API, files and the agent.
+[Unit]
+Description=Care web server (Caddy)
+PartOf=care.target
+
+[Container]
+ContainerName=care-caddy
+Image={{index .Images "caddy"}}
+Network=care.network
+PublishPort=80:80
+PublishPort=443:443
+Volume={{.P.CaddyDir}}:/etc/caddy:ro,z
+Volume={{.P.CADir}}:/etc/care/ca:ro,z
+Volume={{.P.CaddyData}}:/data:Z
+Volume={{.P.FE}}:/srv/fe:ro,z
+Volume={{.P.Plugs}}:/srv/plugs:ro,z
+Volume={{.P.Run}}:/run/care:z
+
+[Service]
+ExecStartPre=/bin/mkdir -p {{.P.Run}}
+MemoryMax={{.Mem.caddy}}
+Restart=always
+RestartSec=5
+TimeoutStartSec=300
+
+[Install]
+WantedBy=care.target

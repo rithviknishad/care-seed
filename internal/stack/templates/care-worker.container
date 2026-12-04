@@ -1,0 +1,33 @@
+# Written by CARE Seed.
+[Unit]
+Description=Care background tasks (Celery worker)
+PartOf=care.target
+Wants=care-beat.service
+After=care-beat.service
+
+[Container]
+ContainerName=care-worker
+Image={{index .Images "care"}}
+Network=care.network
+# Upstream scripts run gunicorn/celery under bash, which ignores SIGTERM as PID 1: an init
+# passes the signal on, so stops and updates are quick and clean.
+RunInit=true
+# StopTimeout= needs podman 5; this works on 4.9 too.
+PodmanArgs=--stop-timeout=30
+EnvironmentFile={{.P.CareEnv}}
+EnvironmentFile={{.P.Secrets}}
+Exec=bash /app/celery_worker.sh
+
+[Service]
+# Start after beat has migrated the database. podman 5 also orders this through Notify=healthy on
+# beat, but podman 4.9 (Ubuntu 24.04) ignores Notify=healthy in quadlets.
+ExecStartPre={{.P.Bin}} wait-healthy care-beat
+MemoryMax={{.Mem.worker}}
+MemorySwapMax=128M
+Restart=always
+RestartSec=10
+SuccessExitStatus=143
+TimeoutStartSec=2400
+
+[Install]
+WantedBy=care.target

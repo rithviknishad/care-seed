@@ -1,0 +1,11 @@
+# Written by CARE Seed. Change backup.at in /etc/care/config.yaml.
+[Unit]
+Description=CARE Seed daily backup
+
+[Timer]
+OnCalendar=*-*-* {{.BackupAt}}:00
+Persistent=true
+RandomizedDelaySec=10m
+
+[Install]
+WantedBy=timers.target

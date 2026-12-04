@@ -1,0 +1,116 @@
+# Written by CARE Seed ("care up"). Change /etc/care/config.yaml instead.
+{
+	skip_install_trust
+	auto_https disable_redirects
+{{- if .PrimaryIP}}
+	# Browsers send no SNI when staff type the IP; answer with the IP's certificate.
+	default_sni {{.PrimaryIP}}
+{{- end}}
+	servers {
+		protocols h1 h2
+	}
+	pki {
+		ca local {
+			name "Care"
+			root {
+				cert /etc/care/ca/root.crt
+				key /etc/care/ca/root.key
+			}
+		}
+	}
+}
+
+(seed) {
+	encode zstd gzip
+	header -Server
+	log {
+		output stdout
+		format console
+	}
+
+	handle /_seed/* {
+		reverse_proxy unix//run/care/seed.sock
+	}
+	handle /plugs/* {
+		root * /srv
+		header Cache-Control "no-cache"
+		file_server
+	}
+
+	@api path /api/* /staticfiles/* /static/* /ping/ /health/* /app_version/ /django-admin/*
+	handle @api {
+		reverse_proxy care-api:9000 {
+			header_down -Strict-Transport-Security
+		}
+	}
+
+	# Care's signed file URLs point at https://<name>/<bucket>/…
+	@s3 path /{{.PatientBucket}}/* /{{.FacilityBucket}}/*
+	handle @s3 {
+		request_body {
+			max_size 512MB
+		}
+		reverse_proxy care-s3:7070 {
+			flush_interval -1
+		}
+	}
+
+	# Until the first account exists, Care's front door is Hello, the agent's welcome.
+	@hello {
+		path / /login
+		file {
+			root /run/care
+			try_files /hello
+		}
+	}
+	handle @hello {
+		header Cache-Control no-store
+		redir * /_seed/hello/ 302
+	}
+
+	# While Care prepares (first start, updates), the agent shows a page that says so.
+	@starting file {
+		root /run/care
+		try_files /starting
+	}
+	handle @starting {
+		rewrite * /_seed/starting
+		reverse_proxy unix//run/care/seed.sock
+	}
+
+	# The Care web app: upstream's care_fe build with CARE Seed's runtime-env.js.
+	handle {
+		root * /srv/fe/current
+		header {
+			X-Frame-Options SAMEORIGIN
+			X-Content-Type-Options nosniff
+			Referrer-Policy strict-origin-when-cross-origin
+		}
+		@assets path /assets/*
+		header @assets Cache-Control "public, max-age=31536000, immutable"
+		@other not path /assets/*
+		header @other Cache-Control "no-cache"
+		try_files {path} /index.html
+		file_server
+	}
+}
+
+http:// {
+	# A device must reach the root certificate, and the page that says how to trust it, before it
+	# trusts the box: a phone scans a QR code for http://<box>/_seed/trust.
+	@trust {
+		method GET HEAD
+		path /_seed/ca.crt /_seed/ca.mobileconfig /_seed/trust /_seed/hello/assets/* /_seed/setup/state
+	}
+	handle @trust {
+		reverse_proxy unix//run/care/seed.sock
+	}
+	handle {
+		redir https://{host}{uri} 308
+	}
+}
+
+{{join .Sites ", "}} {
+	tls internal
+	import seed
+}

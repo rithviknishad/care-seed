@@ -1,0 +1,16 @@
+# Written by CARE Seed. The agent: the setup and box pages, and Care's addresses.
+[Unit]
+Description=CARE Seed agent
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+ExecStart={{.P.Bin}} serve
+Restart=always
+RestartSec=3
+RuntimeDirectory=care
+# Caddy bind-mounts /run/care: keep the directory when the agent restarts.
+RuntimeDirectoryPreserve=yes
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,37 @@
+/* The plug inside Care. This file and care.css are scoped to .care-seed at build time. */
+:root{background:transparent;color:var(--foreground);font-family:var(--font-sans);line-height:1.5;font-size:15px}
+.avatar{width:32px;height:32px;border-radius:8px;background:var(--e100);color:var(--e900);display:grid;place-items:center;font-weight:600;font-size:13px;flex-shrink:0}
+.avatar-sm{width:26px;height:26px;border-radius:7px;font-size:12px}
+.page-head{padding:8px 0 16px}
+.page-title{font-size:24px;font-weight:700;margin:0;letter-spacing:-.01em}
+.page-sub{margin:2px 0 0;color:var(--muted-foreground);font-size:14px}
+.box-grid{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr))}
+.ccard{background:var(--card);border:1px solid var(--border);border-radius:10px;padding:16px;box-shadow:0 1px 2px rgb(0 0 0/.05)}
+.ccard h2{font-size:15px;margin:0 0 8px;font-weight:600}
+.ccard p{margin:0;font-size:14px}
+.muted{color:var(--muted-foreground)}
+.pill{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;margin:0 0 6px!important}
+.pill::before{content:"";width:8px;height:8px;border-radius:50%;background:currentColor}
+.pill-ok{color:#15803d}
+.resume{display:flex;flex-wrap:wrap;align-items:center;gap:14px 16px;padding:16px;border:1px solid var(--e200);background:linear-gradient(135deg,var(--e50),#fff 70%);border-radius:12px;box-shadow:0 1px 2px rgb(0 0 0/.04)}
+.resume-icon{width:44px;height:40px;display:block}
+.resume-text{flex:1 1 16rem}
+.resume h2{font-size:16px;margin:0;font-weight:600}
+.resume p{margin:2px 0 0;font-size:14px;color:var(--muted-foreground)}
+.pill-warn{color:#b45309}
+.ccard h2{display:flex;align-items:center;gap:8px}
+.ccard .ic{color:var(--e700)}
+.ccard>*+*{margin-top:10px}
+.box-page{display:grid;gap:16px;max-width:64rem;margin:0 auto;padding:8px 0 32px}
+.box-page .resume{margin:0}
+.trust-card{display:grid;gap:12px}
+.check input[type=checkbox]{accent-color:#065f46}
+.spin{animation:seed-spin 1s linear infinite}
+.assist-icon,.sc-icon{width:22px;height:auto}
+.sc-icon{width:18px}
+.resume-icon,.finale-icon,.opening-icon{height:auto}
+a.btn{text-decoration:none}
+code.mono{font-size:12px;background:var(--n100);padding:0 4px;border-radius:4px}
+.care-seed-surface .assist{z-index:60}
+.sc-qr svg{width:92px;height:92px}
+.qr-box svg{width:132px;height:132px;border:1px solid var(--border);border-radius:8px;padding:4px;background:#fff}

@@ -1,0 +1,13 @@
+/* Hello's page: the whole document is Hello. */
+.spin{animation:seed-spin 1s linear infinite}
+.spin-slow{animation:seed-spin 2.4s linear infinite}
+.bg-status{margin:0}
+.care-wordmark{width:112px;height:auto}
+.care-mono{width:80px;height:auto}
+.s-icon{width:32px;height:auto}
+.hero-icon{width:64px;height:auto}
+.opening-icon{width:60px;height:auto}
+a.btn{text-decoration:none}
+code.mono{font-size:13px;background:var(--n100);padding:0 4px;border-radius:4px}
+.lang-grid .choice-sub{min-height:1.2em}
+@media (prefers-reduced-motion:reduce){.spin,.spin-slow{animation:none}}

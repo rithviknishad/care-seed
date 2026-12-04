@@ -1,0 +1,6 @@
+# Written by CARE Seed. Every Care container joins this network and finds the others by name.
+[Unit]
+Description=CARE Seed container network
+
+[Network]
+Label=app=care-seed

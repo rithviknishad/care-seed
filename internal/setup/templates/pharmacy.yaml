@@ -1,0 +1,33 @@
+# The Pharmacy solution: what Hello's "Pharmacy" sets up in Care. See plans/11-onboarding.md §7.
+id: pharmacy
+order: 2
+label: Pharmacy
+noun: pharmacy
+summary: "A counter and a store: dispense, bill and keep stock."
+icon: pill
+facility: {care_type: Other, placeholder: Sunrise Pharmacy}
+departments:
+  - {key: pharmacy, name: Pharmacy, description: Dispensing and the medicine store.}
+  - {key: desk, name: Front Desk, description: Billing.}
+locations:
+  - {name: Counter, form: ro, mode: kind, departments: [pharmacy, desk]}
+  - {name: Medicine Store, form: ro, mode: kind, departments: [pharmacy]}
+roles:
+  - {key: pharmacist, label: Pharmacist, custom: pharmacist-full, department: pharmacy}
+  - {key: cashier, label: Cashier, custom: receptionist, department: desk}
+  - {key: admin, label: Pharmacy owner, care_role: Facility Admin, department: root}
+services:
+  - {name: Pharmacy, internal_type: pharmacy, locations: [Counter, Medicine Store], department: pharmacy}
+packs: [roles/receptionist, roles/pharmacist-full, medicines/essential]
+prices: true
+care_settings:
+  REACT_ALLOWED_ENCOUNTER_CLASSES: amb
+  REACT_DEFAULT_ENCOUNTER_TYPE: amb
+  REACT_ENABLE_MINIMAL_PATIENT_REGISTRATION: "true"
+  REACT_ENABLE_AUTO_INVOICE_AFTER_DISPENSE: "true"
+  REACT_INVENTORY_DEFAULT_TAX_INCLUSIVE: "true"
+  REACT_INVENTORY_EXPIRY_MONTH_OFFSET: "3"
+hidden_nav_items: [facility.appointments, facility.queues, facility.referrals, facility.resources]
+finish:
+  primary: {label: Add your first stock, icon: package, path: "/facility/{facility}/overview"}
+  secondary: {label: Open the pharmacy, path: "/facility/{facility}/overview"}

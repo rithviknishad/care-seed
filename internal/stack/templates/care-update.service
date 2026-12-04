@@ -1,0 +1,9 @@
+# Written by CARE Seed.
+[Unit]
+Description=CARE Seed update (Care and its parts)
+After=care.target
+
+[Service]
+Type=oneshot
+ExecStart={{.P.Bin}} update --yes --scheduled
+TimeoutStartSec=2h

@@ -1,0 +1,189 @@
+{
+  "note": "Oral tablets. The unit, dose form, route and the three product codes are those of Care's fixtures (care/fixtures/constants.py); the other medicines have a name and a strength only. Prices are per tablet in rupees, rough starting points for a pharmacy to check.",
+  "base_unit": {
+    "code": "{tbl}",
+    "system": "http://unitsofmeasure.org",
+    "display": "tablets"
+  },
+  "definitional": {
+    "dosage_form": {
+      "code": "421026006",
+      "system": "http://snomed.info/sct",
+      "display": "Oral tablet"
+    },
+    "intended_routes": [
+      {
+        "code": "26643006",
+        "system": "http://snomed.info/sct",
+        "display": "Oral route"
+      }
+    ]
+  },
+  "medicines": [
+    {
+      "slug": "paracetamol-500-mg",
+      "name": "Paracetamol 500 mg",
+      "price": "2.00",
+      "code": {
+        "code": "90332006",
+        "system": "http://snomed.info/sct",
+        "display": "Paracetamol-containing product"
+      }
+    },
+    {
+      "slug": "ibuprofen-400-mg",
+      "name": "Ibuprofen 400 mg",
+      "price": "2.50",
+      "code": {
+        "code": "38268001",
+        "system": "http://snomed.info/sct",
+        "display": "Ibuprofen-containing product"
+      }
+    },
+    {
+      "slug": "amoxicillin-500-mg",
+      "name": "Amoxicillin 500 mg",
+      "price": "6.50",
+      "code": {
+        "code": "27658006",
+        "system": "http://snomed.info/sct",
+        "display": "Amoxicillin-containing product"
+      }
+    },
+    {
+      "slug": "cetirizine-10-mg",
+      "name": "Cetirizine 10 mg",
+      "price": "1.50"
+    },
+    {
+      "slug": "pantoprazole-40-mg",
+      "name": "Pantoprazole 40 mg",
+      "price": "5.00"
+    },
+    {
+      "slug": "metformin-500-mg",
+      "name": "Metformin 500 mg",
+      "price": "2.20"
+    },
+    {
+      "slug": "amlodipine-5-mg",
+      "name": "Amlodipine 5 mg",
+      "price": "1.80"
+    },
+    {
+      "slug": "azithromycin-500-mg",
+      "name": "Azithromycin 500 mg",
+      "price": "22.00"
+    },
+    {
+      "slug": "atorvastatin-10-mg",
+      "name": "Atorvastatin 10 mg",
+      "price": "4.00"
+    },
+    {
+      "slug": "telmisartan-40-mg",
+      "name": "Telmisartan 40 mg",
+      "price": "5.00"
+    },
+    {
+      "slug": "losartan-50-mg",
+      "name": "Losartan 50 mg",
+      "price": "4.00"
+    },
+    {
+      "slug": "atenolol-50-mg",
+      "name": "Atenolol 50 mg",
+      "price": "2.00"
+    },
+    {
+      "slug": "glimepiride-1-mg",
+      "name": "Glimepiride 1 mg",
+      "price": "3.00"
+    },
+    {
+      "slug": "levothyroxine-50-mcg",
+      "name": "Levothyroxine 50 mcg",
+      "price": "1.50"
+    },
+    {
+      "slug": "ondansetron-4-mg",
+      "name": "Ondansetron 4 mg",
+      "price": "4.00"
+    },
+    {
+      "slug": "domperidone-10-mg",
+      "name": "Domperidone 10 mg",
+      "price": "2.00"
+    },
+    {
+      "slug": "famotidine-20-mg",
+      "name": "Famotidine 20 mg",
+      "price": "1.50"
+    },
+    {
+      "slug": "montelukast-10-mg",
+      "name": "Montelukast 10 mg",
+      "price": "8.00"
+    },
+    {
+      "slug": "prednisolone-5-mg",
+      "name": "Prednisolone 5 mg",
+      "price": "1.00"
+    },
+    {
+      "slug": "diclofenac-50-mg",
+      "name": "Diclofenac 50 mg",
+      "price": "1.50"
+    },
+    {
+      "slug": "ciprofloxacin-500-mg",
+      "name": "Ciprofloxacin 500 mg",
+      "price": "5.00"
+    },
+    {
+      "slug": "metronidazole-400-mg",
+      "name": "Metronidazole 400 mg",
+      "price": "2.00"
+    },
+    {
+      "slug": "folic-acid-5-mg",
+      "name": "Folic acid 5 mg",
+      "price": "1.00"
+    },
+    {
+      "slug": "ferrous-sulfate-200-mg",
+      "name": "Ferrous sulfate 200 mg",
+      "price": "1.00"
+    },
+    {
+      "slug": "calcium-carbonate-500-mg",
+      "name": "Calcium carbonate 500 mg",
+      "price": "3.00"
+    },
+    {
+      "slug": "aspirin-75-mg",
+      "name": "Aspirin 75 mg",
+      "price": "0.50"
+    },
+    {
+      "slug": "clopidogrel-75-mg",
+      "name": "Clopidogrel 75 mg",
+      "price": "5.00"
+    },
+    {
+      "slug": "enalapril-5-mg",
+      "name": "Enalapril 5 mg",
+      "price": "1.50"
+    },
+    {
+      "slug": "albendazole-400-mg",
+      "name": "Albendazole 400 mg",
+      "price": "10.00"
+    },
+    {
+      "slug": "chlorphenamine-4-mg",
+      "name": "Chlorphenamine 4 mg",
+      "price": "0.50"
+    }
+  ]
+}
