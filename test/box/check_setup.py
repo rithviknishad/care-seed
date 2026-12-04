@@ -80,7 +80,7 @@ for p in packs("medicines"):
 for s in t.get("services") or []:
     check("services", s["name"], HealthcareService.objects.filter(facility=facility, name=s["name"]).exists())
 
-print(f"{t['id']} at {facility.name}: " + ", ".join(f"{n} {k}" for k, n in counts.items()))
+print(f"{t['id']} at {facility.name}: " + ", ".join(f"{k}: {n}" for k, n in counts.items()))
 if missing:
     print("Missing:\n  " + "\n  ".join(missing))
     sys.exit(1)
