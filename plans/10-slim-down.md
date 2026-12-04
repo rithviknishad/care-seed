@@ -1,10 +1,13 @@
 # 10 — CARE Seed: Care on any small Linux box
 
-**CARE Seed** (repository `care-seed`, CLI `care`). *Plant CARE anywhere.* A seed is small, cheap and planted locally,
-and it grows into something larger: millions of tiny deployments, each one a node of the Open Healthcare Network. In
-use: `curl -fsSL get.ohc.network | sh`, then `care up`; every clinic runs a "seed". It suits community words such as
-"seed a clinic", "seed images" for a Pi or a Radxa, and "seed kits". Named by the owner on 2026-12-04 (first as Diya,
-the same day renamed CARE Seed). Care's own branding stays on everything staff see (plan 11 §10 item 9).
+**CARE Seed** (repository `care-seed`, CLI `care`). A seed is small, cheap and planted locally, and it grows into
+something larger: millions of tiny deployments, each one a node of the Open Healthcare Network. In use:
+`curl -fsSL get.ohc.network | sh`, then `care up`. Named by the owner on 2026-12-04 (first as Diya, the same day renamed
+CARE Seed). "Seed" is the project's name only: no tagline, artwork or theme of its own. Everything staff see carries
+Care's own branding (plan 11 §10 item 9).
+
+Until the repository is renamed and `get.ohc.network` is set up, the installer is served at `get-care.rithviknishad.dev`
+by a small Cloudflare Worker (`get/`).
 
 Written 2026-12-03; renamed and phase 1 started 2026-12-04. This plan replaces plans 00–09 as the direction of the project. Plans 00–09 stay in git history
 for their measurements (memory numbers, Care runtime facts). Where this file disagrees with them, this file wins.
@@ -249,7 +252,7 @@ Phase 4 note on public names: the Worker in `services/dns` already gives a name 
 upstream Caddy, the device would send a CSR and get the certificate back (the key never leaves the box), instead of
 running Caddy's acmedns module. Until then the Worker can be kept running or stopped; nothing in phases 1–3 needs it.
 
-## 12a. Phase 1 as built (2026-12-04, branch `diya`)
+## 12a. Phase 1 as built (2026-12-04, branch `care-seed`, first named `diya`)
 
 About 3.7k lines of Go (plus 0.4k of tests) in `cmd/care` and `internal/{paths,files,config,state,host,oci,fe,pki,stack,box,backup,server}`;
 one dependency (`gopkg.in/yaml.v3`). Where it differs from the sections above:

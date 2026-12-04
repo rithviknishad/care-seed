@@ -1,7 +1,7 @@
 #!/bin/sh
-# CARE Seed installer: puts Care on this Linux machine. Plant CARE anywhere.
+# CARE Seed installer: puts Care on this Linux machine.
 #
-#   curl -fsSL get.ohc.network | sh
+#   curl -fsSL get-care.rithviknishad.dev | sh
 #   curl -fsSL https://github.com/rithviknishad/care-seed/releases/latest/download/install.sh | sh
 #
 # It asks for sudo when it is not run as root.

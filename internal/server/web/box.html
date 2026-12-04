@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>This box · {{.S.Name}}</title>
-<link rel="icon" href="/_seed/static/seed.svg">
-<link rel="stylesheet" href="/_seed/static/seed.css">
+<link rel="icon" href="/_seed/static/care-mark.svg">
+<link rel="stylesheet" href="/_seed/static/care.css">
 </head>
 <body>
 <main>
@@ -39,7 +39,6 @@
     <div class="row"><span>Last backup</span><span>{{ if .S.BackupAt.IsZero }}none yet{{ else }}{{ .S.BackupAt.Local.Format "2 Jan 2006, 15:04" }}{{ end }}</span></div>
     {{ if .S.Available }}<div class="row"><span>Update</span><span>available: run <code>sudo care update</code></span></div>{{ end }}
   </div>
-  <p class="foot"><img src="/_seed/static/seed.svg" alt="">CARE Seed · Plant CARE anywhere.</p>
 </main>
 </body>
 </html>

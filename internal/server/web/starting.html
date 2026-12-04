@@ -5,13 +5,13 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="refresh" content="5">
 <title>Care is getting ready</title>
-<link rel="icon" href="/_seed/static/seed.svg">
-<link rel="stylesheet" href="/_seed/static/seed.css">
+<link rel="icon" href="/_seed/static/care-mark.svg">
+<link rel="stylesheet" href="/_seed/static/care.css">
 </head>
 <body>
 <main class="center" aria-live="polite">
   <img class="logo" src="/_seed/static/care.svg" alt="Care">
-  <img class="sprout" src="/_seed/static/seed.svg" alt="">
+  <div class="spinner" aria-hidden="true"></div>
   <h1>Care is getting ready</h1>
   <p class="muted">
   {{- $beat := "" }}{{ range .S.Units }}{{ if eq .Name "care-beat" }}{{ $beat = .Health }}{{ end }}{{ end }}

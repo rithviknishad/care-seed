@@ -14,13 +14,14 @@
 ## One command
 
 ```bash
-curl -fsSL get.ohc.network | sh
+curl -fsSL get-care.rithviknishad.dev | sh
 ```
 
-`get.ohc.network` is meant to serve the latest release's `install.sh`; until it does, use
-`https://github.com/rithviknishad/care-seed/releases/latest/download/install.sh`. The script asks for sudo when it is
-not run as root. It downloads `care-seed_linux_<arch>` and `SHA256SUMS` from the latest GitHub release, checks the SHA-256,
-installs the binary at `/usr/local/bin/care`, and runs `care up`. A given version: `SEED_VERSION=v0.4.0`.
+`get-care.rithviknishad.dev` serves the latest release's `install.sh`, through a small Cloudflare Worker (`get/`); the
+same file is at `https://github.com/rithviknishad/care-seed/releases/latest/download/install.sh`. The script asks for
+sudo when it is not run as root. It downloads `care-seed_linux_<arch>` and `SHA256SUMS` from the latest GitHub release,
+checks the SHA-256, installs the binary at `/usr/local/bin/care`, and runs `care up`. A given version:
+`SEED_VERSION=v0.4.0`.
 
 `care up`:
 

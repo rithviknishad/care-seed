@@ -1,0 +1,12 @@
+{
+  // Serves install.sh at get-care.rithviknishad.dev until get.ohc.network takes over (plans/10-slim-down.md).
+  "name": "get-care",
+  "main": "worker.js",
+  "compatibility_date": "2026-10-30",
+  "workers_dev": false,
+  "routes": [{ "pattern": "get-care.rithviknishad.dev", "custom_domain": true }],
+  "vars": {
+    "SOURCE": "https://github.com/rithviknishad/care-seed/releases/latest/download/install.sh"
+  },
+  "observability": { "enabled": true }
+}

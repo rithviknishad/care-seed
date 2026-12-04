@@ -472,18 +472,10 @@ tokens through CSS variables and scopes its own utilities.
    - The clock check, with a certificate reissue.
 8. **Container environment.** `JWT_REFRESH_TOKEN_LIFETIME=720` (Q-4; already in Phase 1's `care.env`). Nothing else
    changes.
-9. **Care branding, with a seed theme (Q-6).** Care's logo, wordmark and palette are the brand everywhere staff look:
-   Hello, the plug, the "getting ready" page, the box page, and the root certificate's name (`Care · <host>`; done in
-   Phase 1). The owner renamed the project CARE Seed on 2026-12-04 and asked for "a touch of the seed's branding in
-   the plugs", with good graphics, so that onboarding has the seed theme:
-   - **Illustrations tell the story.** A seed in soil on H1, a sprout that grows while Care gets ready (H9), the sprout
-     opening (H10), and a young plant on W4. A small sprout mark beside "Setup Assistant" and on the resume card.
-   - **Words stay plain.** Seed words appear only in small places, such as the footer "CARE Seed · Plant CARE
-     anywhere.". They never replace an instruction.
-   - **Phase 1 has the same touch already:** Care's logo on the box and "getting ready" pages, a swaying sprout while
-     Care starts, and the footer mark (`internal/server/web/static/seed.svg`).
-
-   The prototype (`design/onboarding/index.html`) shows the theme. A full re-brand of Care itself is not planned.
+9. **Care branding only (Q-6).** Care's logo, wordmark, mark and palette are the brand everywhere staff look: Hello,
+   the plug, the "getting ready" page, the box page, and the root certificate's name (`Care · <host>`; done in
+   Phase 1). The project is named CARE Seed, but the name has no artwork, tagline or theme of its own (the owner,
+   2026-12-04; a seed-themed version of the prototype was tried the same day and dropped). A re-brand is decided later.
 
 ## 11. Risks and open questions
 
@@ -520,7 +512,7 @@ Questions for the owner:
 - **Q-5** ~~Ship a "Blank" solution in v1, or only Clinic and Pharmacy?~~ **Later (2026-12-04).** v1 has Clinic and
   Pharmacy; Blank is decided later.
 - **Q-6** ~~Show the project's mark on Care's sign-in page, or keep pure Care branding?~~ **Care branding
-  (2026-12-04)**, with the seed theme in the onboarding artwork and the plug (the owner, the same day). §10 item 9.
+  (2026-12-04)**, with no seed artwork or theme anywhere (the owner, the same day). §10 item 9.
 
 ## 12. Assumptions
 

@@ -1,6 +1,4 @@
 // Command care (CARE Seed) puts Care on a small Linux box and keeps it running.
-//
-// Plant CARE anywhere.
 package main
 
 import (
@@ -30,7 +28,7 @@ import (
 	"github.com/rithviknishad/care-seed/internal/state"
 )
 
-const usage = `care: CARE Seed puts Care on a small Linux box. Plant CARE anywhere.
+const usage = `care: CARE Seed puts Care on a small Linux box.
 
 Usage: sudo care <command> [flags]
 

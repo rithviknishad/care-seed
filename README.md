@@ -1,26 +1,21 @@
 # CARE Seed
 
-*Plant CARE anywhere.*
-
 CARE Seed puts [CARE](https://github.com/ohcnetwork/care), the open-source EMR of the Open Healthcare Network, on a small
 Linux box: a Raspberry Pi, a Radxa board, an old PC. One command sets it up; staff open `https://<box>.local` from any
 phone or computer on the clinic's network.
-
-A seed is small, cheap and planted locally, and it grows into something larger. Every clinic runs a seed: one of many
-small deployments, each a node of the Open Healthcare Network.
 
 ## Install
 
 On Debian 13, Raspberry Pi OS (trixie), Armbian (trixie) or Ubuntu 24.04 and newer, with 2 GB of RAM or more:
 
 ```bash
-curl -fsSL get.ohc.network | sh
+curl -fsSL get-care.rithviknishad.dev | sh
 ```
 
-Until `get.ohc.network` serves the installer, use
-`curl -fsSL https://github.com/rithviknishad/care-seed/releases/latest/download/install.sh | sh`. The script asks for
-sudo, checks the download's SHA-256 and runs `care up`, which installs podman, starts Care and prints its
-address. The first start prepares the database and takes several minutes. Then make the first account:
+That address serves the latest release's `install.sh` (the same as
+`https://github.com/rithviknishad/care-seed/releases/latest/download/install.sh`). The script asks for sudo, checks the
+download's SHA-256 and runs `care up`, which installs podman, starts Care and prints its address. The first start
+prepares the database and takes several minutes. Then make the first account:
 
 ```bash
 sudo care manage createsuperuser
