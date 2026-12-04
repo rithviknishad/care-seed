@@ -293,8 +293,15 @@ run again from scratch: `care up` to "Care is ready" in 112 s; status, doctor, t
 and "getting ready" pages, and backup → restore (27 s) pass. `care down` stops every unit and `care up` starts them
 again, and a `care up` with a new binary restarts the agent (only then).
 
-Not yet tested: real hardware (lumine; needs the owner's go-ahead, D8), amd64, the curl one-liner (needs the
-repository renamed to `care-seed` and a first release), first-migrate time on a Pi 5 or an RK3566.
+The curl one-liner (`curl -fsSL get-care.rithviknishad.dev | sh`, release v0.4.0, a fresh Debian box with no image
+cache): it downloaded and checked the binary, installed podman, pulled the images and started Care, which reached
+"running" by itself. But `care up` reported "care-db keeps failing to start": for the first ~40 s every container
+failed with crun's "controller `pids` is not available", and `care up` called a crash loop after 5 restarts. That is
+likely a race in the nested test box (earlier runs did not hit it), but `care up` should not give up while systemd
+recovers: from v0.4.1 it waits 2 minutes before it calls a crash loop.
+
+Not yet tested: real hardware (lumine; needs the owner's go-ahead, D8), amd64, first-migrate time on a Pi 5 or an
+RK3566.
 
 ## 13. Decisions taken (override any)
 

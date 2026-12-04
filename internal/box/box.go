@@ -173,10 +173,15 @@ func (b *Box) Apply(ctx context.Context, pins state.Pins, alsoChanged ...string)
 // ErrNotReady is returned when Care does not come up in time.
 var ErrNotReady = errors.New("Care did not become ready in time")
 
+// crashGrace is how long WaitReady lets units fail before it calls a crash loop. On a fresh box the first starts
+// can fail for a while and then recover by themselves (seen: crun found no pids controller for ~40 s).
+const crashGrace = 2 * time.Minute
+
 // WaitReady waits until Care's API answers, printing what it waits for.
 func (b *Box) WaitReady(ctx context.Context, timeout time.Duration) error {
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
+	start := time.Now()
 	last := ""
 	tick := time.NewTicker(5 * time.Second)
 	defer tick.Stop()
@@ -184,8 +189,10 @@ func (b *Box) WaitReady(ctx context.Context, timeout time.Duration) error {
 		if stack.CareReady(ctx) {
 			return nil
 		}
-		if u, why := stack.CrashLooping(ctx, 5); u != "" {
-			return fmt.Errorf("%w: %s keeps failing to start:\n%s", ErrNotReady, u, why)
+		if time.Since(start) >= crashGrace {
+			if u, why := stack.CrashLooping(ctx, 5); u != "" {
+				return fmt.Errorf("%w: %s keeps failing to start:\n%s", ErrNotReady, u, why)
+			}
 		}
 		msg := waitingFor(ctx)
 		if msg != last {
