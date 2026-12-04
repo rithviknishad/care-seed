@@ -104,7 +104,8 @@ async function main() {
   await Promise.race([
     page.waitForURL("**/admin/seed/welcome", { timeout: 900_000 }),
     failed.waitFor({ timeout: 900_000 }).then(async () => {
-      throw new Error(`Hello could not set up ${facility}: ${await failed.textContent()}`);
+      const why = await failed.locator(".alert-t, .alert-d, pre").allTextContents();
+      throw new Error(`Hello could not set up ${facility}:\n  ${why.join("\n  ")}`);
     }),
   ]);
   await page.getByRole("heading", { name: "Welcome to Care, Asha." }).waitFor({ timeout: 60_000 });
