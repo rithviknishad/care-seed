@@ -542,7 +542,7 @@ and `internal/webui`; the setup script is 0.7k lines of Python; `web/` is 2.3k l
 | Hello at `/_seed/hello/` and `/_seed/trust`; the plug at `/_seed/plug/assets/remoteEntry.js`; `/_seed/plug/solution.json`; `/_seed/ca.mobileconfig` | `internal/server/files.go`, `internal/webui` (embeds `web/`'s build) |
 | Hello and the plug | `web/` (one Vite project, two builds: `npm run build`) |
 | `care setup reset` (frees the claim; the agent answers it on its socket only, at a path Caddy never forwards) | `cmd/care/main.go` |
-| End-to-end walk-through (Playwright) | `test/box/welcome.cjs` |
+| End-to-end walk-through (Playwright); every night on upstream's newest, with a check of what the template made (plan 10 §12b) | `test/box/welcome.cjs`, `test/box/check_setup.py`, `.github/workflows/setup.yml` |
 
 What differs from §3–§10:
 
