@@ -1,0 +1,33 @@
+{
+  "name": "care-seed-web",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "description": "CARE Seed's pages: Hello (the welcome before Care, served by the agent) and the care_seed_fe plug (the Setup Assistant and This box, inside Care). The Go binary embeds the build.",
+  "scripts": {
+    "build": "tsc --noEmit && vite build -c vite.hello.config.ts && vite build -c vite.plug.config.ts",
+    "dev": "vite -c vite.hello.config.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@fontsource-variable/figtree": "5.3.0",
+    "lucide-react": "^1.17.0",
+    "react": "^19.2.6",
+    "react-dom": "^19.2.6",
+    "uqr": "^0.1.2"
+  },
+  "devDependencies": {
+    "@originjs/vite-plugin-federation": "^1.4.1",
+    "@tanstack/react-router": "1.170.46",
+    "@types/node": "^22.14.1",
+    "@types/react": "^19.2.15",
+    "@types/react-dom": "^19.2.3",
+    "@vitejs/plugin-react": "^4.7.0",
+    "postcss": "^8.5.6",
+    "typescript": "^5.9.3",
+    "vite": "^6.4.3"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

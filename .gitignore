@@ -1,6 +1,10 @@
 # build outputs
-dist/
+/dist/
 bin/
+node_modules/
+# the web build that go:embed takes (web/: npm run build)
+internal/webui/dist/*
+!internal/webui/dist/.keep
 
 # go test output
 coverage.out

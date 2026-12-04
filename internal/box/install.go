@@ -17,6 +17,7 @@ import (
 	"github.com/rithviknishad/care-seed/internal/oci"
 	"github.com/rithviknishad/care-seed/internal/paths"
 	"github.com/rithviknishad/care-seed/internal/pki"
+	"github.com/rithviknishad/care-seed/internal/setup"
 	"github.com/rithviknishad/care-seed/internal/stack"
 	"github.com/rithviknishad/care-seed/internal/state"
 )
@@ -106,6 +107,12 @@ func (b *Box) Install(ctx context.Context, opt InstallOptions) error {
 		b.State.InstalledAt = time.Now().UTC()
 		SetStarting(true)
 	}
+	// A new box opens Hello; a box that already has a Care superuser does not.
+	st, err := setup.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	setup.SyncHello(st)
 	b.logf("Writing the configuration…")
 	if err := b.Apply(ctx, pins, also...); err != nil {
 		return err
@@ -129,8 +136,9 @@ func (b *Box) Install(ctx context.Context, opt InstallOptions) error {
 	b.logf("  Also at: %s", strings.Join(all[1:], ", "))
 	b.logf("  Devices trust this box once: http://%s/_seed/ca.crt", name)
 	b.logf("  Root certificate SHA-256: %s", pki.Fingerprint(ca))
-	if !b.State.SetupDone && !opt.NoWait && !stack.HasSuperuser(ctx) {
-		b.logf("  Make the first account: sudo care manage createsuperuser")
+	if st, _ := setup.Begin(ctx); st.HelloOpen() {
+		b.logf("")
+		b.logf("Open https://%s on a phone or computer on this network to set up your clinic.", name)
 	}
 	return nil
 }

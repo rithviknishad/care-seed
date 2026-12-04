@@ -8,6 +8,8 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"net"
+	"net/http"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -43,6 +45,7 @@ Usage: sudo care <command> [flags]
   restore <dir>  Put a backup back ("latest" for the newest)
   rollback       Go back to the versions and data from before the last update
   manage <args>  Run a Care management command, e.g. "care manage createsuperuser"
+  setup reset    Let another device take over the welcome flow (Hello)
   uninstall      Stop Care and remove CARE Seed's units (keeps the data; --purge removes it)
   serve          Run the agent (systemd does this)
   version        Print the version
@@ -82,6 +85,8 @@ func main() {
 		err = rollback(ctx, args)
 	case "manage":
 		err = manage(args)
+	case "setup":
+		err = setupCmd(ctx, args)
 	case "uninstall":
 		err = uninstall(ctx, args)
 	case "render":
@@ -408,6 +413,30 @@ func manage(args []string) error {
 	c := exec.Command("podman", append(pargs, args...)...)
 	c.Stdin, c.Stdout, c.Stderr = os.Stdin, os.Stdout, os.Stderr
 	return c.Run()
+}
+
+// setupCmd frees Hello's claim, so another phone or computer can set the box up.
+func setupCmd(ctx context.Context, args []string) error {
+	if len(args) != 1 || args[0] != "reset" {
+		return errors.New("usage: care setup reset")
+	}
+	if err := needRoot(); err != nil {
+		return err
+	}
+	c := http.Client{Transport: &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+		return (&net.Dialer{}).DialContext(ctx, "unix", paths.P(paths.Socket))
+	}}}
+	req, _ := http.NewRequestWithContext(ctx, http.MethodPost, "http://seed/local/setup/reset", nil)
+	resp, err := c.Do(req)
+	if err != nil {
+		return fmt.Errorf("the agent does not answer (sudo systemctl status care-seed): %w", err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("the agent answered %s", resp.Status)
+	}
+	say("Done. Open Hello again on the phone or computer you want to use.")
+	return nil
 }
 
 // render writes the box's files for the default config under dir, with placeholder digests

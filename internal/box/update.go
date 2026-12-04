@@ -12,6 +12,7 @@ import (
 	"github.com/rithviknishad/care-seed/internal/files"
 	"github.com/rithviknishad/care-seed/internal/host"
 	"github.com/rithviknishad/care-seed/internal/paths"
+	"github.com/rithviknishad/care-seed/internal/setup"
 	"github.com/rithviknishad/care-seed/internal/stack"
 	"github.com/rithviknishad/care-seed/internal/state"
 )
@@ -183,7 +184,6 @@ func (b *Box) Restore(ctx context.Context, bk backup.Backup) error {
 		return err
 	}
 	b.Cfg = cfg.Cfg
-	b.State.SetupDone = bk.SetupDone
 	b.logf("Starting Care…")
 	if err := b.Apply(ctx, bk.Pins, paths.Secrets); err != nil {
 		return err
@@ -195,5 +195,11 @@ func (b *Box) Restore(ctx context.Context, bk backup.Backup) error {
 		return err
 	}
 	SetStarting(false)
+	// The backup's Care has its own accounts: Hello must not offer to set it up again.
+	if err := setup.MarkDoneIfAdmin(ctx); err != nil {
+		return err
+	}
+	st, _ := setup.Load()
+	setup.SyncHello(st)
 	return nil
 }

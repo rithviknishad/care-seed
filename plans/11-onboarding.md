@@ -1,7 +1,8 @@
 # 11 — Onboarding: from power-on to signed in to Care
 
 Written 2026-12-04. Status: **accepted** (the owner accepted the two-act flow on 2026-12-04, after the clickable
-prototype in `design/onboarding/index.html`, and answered Q-2 to Q-6 the same day; see §11). It refines plan 10 §5–§6 (welcome flow,
+prototype in `design/onboarding/index.html`, and answered Q-2 to Q-6 the same day; see §11). **Built** the same day on
+branch `care-seed-welcome` and tested end to end in the test box: §13 says what differs from this design. It refines plan 10 §5–§6 (welcome flow,
 templates) and uses the new names (`care`, `/etc/care`, `/var/lib/care`, `care-*` containers, `/_seed/*`).
 
 Evidence comes from `origin/develop`: care_fe `ef60eab`, care `cdc603d` (2026-12-02). It is cited as
@@ -524,3 +525,55 @@ Questions for the owner:
 | A4 | Chrome refuses a service worker on an origin whose certificate error was bypassed (plan 07 F6). | Unverified; it is why trust comes in H8, before Care. |
 | A5 | `ADDITIONAL_PLUGS` with a bind-mounted plug loads without a build (§2.3). | Code reading only; not needed. |
 | A6 | The clinical effect of the template flags in §8, and the meaning of `inventory_usage`. | To verify on lumine |
+
+## 13. As built (2026-12-04, branch `care-seed-welcome`)
+
+Hello, the setup script, the templates and the `care_seed_fe` plug are built as §3–§8 describe, except where the
+table below says otherwise. About 2.0k lines of Go (with tests) in `internal/setup`, `internal/server/{setup,files}.go`
+and `internal/webui`; the setup script is 0.7k lines of Python; `web/` is 2.3k lines of TypeScript.
+
+| Piece | Where |
+|---|---|
+| Setup state (`open`, `applying`, `ready`, `done`; `assistant`) | `internal/setup/state.go`, in `/var/lib/care/setup.json` |
+| Answers (0600, without the password), Care's phone and pincode rules, Django's four password validators in Go (with Django's own 20,000-password list, copied from the Care image) | `internal/setup/answers.go`, `password.go` |
+| Templates `clinic` and `pharmacy` (YAML) and packs (JSON: roles, value sets, forms, medicines) | `internal/setup/templates/` |
+| The setup script and its runner (`podman exec -i care-api python manage.py shell -c`, JSON on stdin, JSON Lines after `@@seed ` on stdout) | `internal/setup/seed_setup.py`, `script.go` |
+| Setup API (claim, answers, apply job and progress, hand-off, summary, team, finish) and `GET/PUT /_seed/box/settings` | `internal/server/setup.go` |
+| Hello at `/_seed/hello/` and `/_seed/trust`; the plug at `/_seed/plug/assets/remoteEntry.js`; `/_seed/plug/solution.json`; `/_seed/ca.mobileconfig` | `internal/server/files.go`, `internal/webui` (embeds `web/`'s build) |
+| Hello and the plug | `web/` (one Vite project, two builds: `npm run build`) |
+| `care setup reset` (frees the claim; the agent answers it on its socket only, at a path Caddy never forwards) | `cmd/care/main.go` |
+| End-to-end walk-through (Playwright) | `test/box/welcome.cjs` |
+
+What differs from §3–§10:
+
+| Topic | Designed | Built | Why |
+|---|---|---|---|
+| Setup state | in `state.json` | its own file, `/var/lib/care/setup.json` | Only the agent writes it. `care update` and the backup timer save `state.json` from the copy they loaded, which would undo a setup that happened meanwhile. |
+| How the script makes objects | ORM with Care's resource specs, as the old services did | Care's REST API, called in-process as the new operator with rest_framework's `APIClient` (as upstream's own fixtures do, `care/fixtures/context.py`); the ORM only finds objects by natural key | Care's viewsets set slugs, the facility, `created_by`, and check permissions. The old services' find-or-make rules carry over. |
+| Hello's and the plug's styling | Tailwind v4 with a copy of the careui tokens | the prototype's CSS (itself a copy of careui's tokens and components), plain CSS; the plug's copy is scoped to `.care-seed` at build time, and its keyframes are named `seed-*` | The reviewed look, as it is; no Tailwind in the plug. |
+| Vite | not said | Vite 6.4 with `@originjs/vite-plugin-federation`, as every ohcnetwork `care_*_fe` remote | Federation remotes are untested on Vite 8. |
+| Plug's shared modules | the host's seven | `react`, `react-dom`, `@tanstack/react-router` | The plug uses no others. |
+| Template labels | `{en: …, hi: …}` | plain English strings | R10: English first. |
+| H0 (clock) and H2 (disk), `needs_disk`, `POST /clock`, `/disks`, `/storage` | | not built | They belong to the board images (phase 3). |
+| H7 | saved with the answers, applied by `apply` | applied when it is saved (config and `runtime-env.js` at once) | H7 comes after H6 starts `apply`, which can finish first. |
+| `POST /apply` again after an error | needs the password | the agent keeps it in memory, with the claim, until the setup succeeds | "Try again" needs no retyping. After an agent restart, Hello asks for it again. |
+| Migration progress | per image digest | "Applying" lines in beat's journal against the number of migration files in the image; none shown when unknown | Cheap, and enough for H9. |
+| `/admin/*` | not said | Django's admin moves to `/django-admin/` (`DJANGO_ADMIN_URL`); Caddy sends `/admin/*` to the web app | Phase 1 proxied `/admin/*` to Django, so a reload of any of Care's admin pages (and Hello's hand-off to `/admin/seed/welcome`) showed Django's sign-in. |
+| Resume card | in the `FacilityHomeActions` slot | a "Finish setting up" item in the facility's **Configurations** menu (that is where the slot is on develop), and a card on **This box** | |
+| Box page | `/admin/seed` replaces `/_seed/` | `/admin/seed` ("This box": status, team, error reports, trust) is added; `/_seed/` stays | `/_seed/` works before sign-in. |
+| Trust before trust | QR to `https://<IP>/_seed/trust` | QR to `http://<IP>/_seed/trust`: Caddy serves the trust page, its assets, both downloads and `/_seed/setup/state` over plain HTTP | A phone opens it without a certificate warning, then trusts the box. |
+| Medicines | `essential-30` with codes | 30 oral tablets; SNOMED codes only for the three that Care's fixtures have (paracetamol, ibuprofen, amoxicillin), the others name and strength; the pharmacy's prices are rough starting points, and W1 says to check them | No invented codes. |
+| `roles/pharmacist-full` | "checked in phase 2" | "Pharmacist in charge": Care's Pharmacist role plus 21 permissions (facility, departments' users, patients, encounters, catalog and prices, stock requests and deliveries, accounts, charge items, returns), all present in `cdc603d` | The script refuses unknown permissions. |
+| First staff passwords | | `word-word-NNNN` (two of 120 words and four digits) | Readable aloud and typed on a phone; staff change it in their profile. |
+| Gender | Care's manager forces `non_binary` on superusers | optional everywhere; "Prefer not to say" is stored as none | Care's user API needs one on create, so the script clears it afterwards. |
+| Usernames | | from the first name; then with the last name's initial, then a number | |
+
+Verified assumptions: A2 (the static plug path `/admin/seed/welcome` wins over `/admin/$`), A3 (`manage.py shell -c`
+takes the 29 kB script; Django 6.0 prints "115 objects imported automatically", hence the marker), and R1 (the
+Setup Assistant draws in a portal on `document.body`, in its own `.care-seed` root, above Care's shell).
+
+Tested end to end in the test box, for both templates, a laptop-sized and a phone-sized screen, and staff signing in
+with their cards: plan 10 §12b. Still open from §11 and §12: R5 and A1 (first-migrate time on a Pi 5; in the test box on
+an Apple-silicon Mac, Hello's H9 waited about 75 s after H8), A4, A6 (the clinical effect of the template flags, to check on lumine), R7 (the login
+rate limit), R10 (translations), and the upstream asks of R1 (a plug route flag for full screen) and R6
+(`REACT_SENTRY_DSN=""` to turn reports off).

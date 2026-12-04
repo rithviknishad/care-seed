@@ -20,6 +20,11 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
+      - name: Web pages (Hello and the care_seed_fe plug; go:embed takes the build)
+        run: |
+          node --version
+          npm ci --prefix web --no-audit --no-fund
+          npm run --prefix web build
       - name: Vet and test
         run: |
           go vet ./...
@@ -27,8 +32,8 @@ jobs:
       - uses: golangci/golangci-lint-action@v9
         with:
           version: v2.15
-      - name: Check install.sh
-        run: shellcheck install.sh
+      - name: Check the shell scripts
+        run: shellcheck install.sh test/box/*.sh
       - name: Build
         run: |
           for arch in amd64 arm64; do

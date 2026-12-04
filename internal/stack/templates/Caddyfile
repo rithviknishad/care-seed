@@ -37,7 +37,7 @@
 		file_server
 	}
 
-	@api path /api/* /staticfiles/* /static/* /ping/ /health/* /app_version/ /admin/*
+	@api path /api/* /staticfiles/* /static/* /ping/ /health/* /app_version/ /django-admin/*
 	handle @api {
 		reverse_proxy care-api:9000 {
 			header_down -Strict-Transport-Security
@@ -53,6 +53,19 @@
 		reverse_proxy care-s3:7070 {
 			flush_interval -1
 		}
+	}
+
+	# Until the first account exists, Care's front door is Hello, the agent's welcome.
+	@hello {
+		path / /login
+		file {
+			root /run/care
+			try_files /hello
+		}
+	}
+	handle @hello {
+		header Cache-Control no-store
+		redir * /_seed/hello/ 302
 	}
 
 	# While Care prepares (first start, updates), the agent shows a page that says so.
@@ -83,8 +96,13 @@
 }
 
 http:// {
-	# The root certificate must be reachable before a device trusts it.
-	handle /_seed/ca.crt {
+	# A device must reach the root certificate, and the page that says how to trust it, before it
+	# trusts the box: a phone scans a QR code for http://<box>/_seed/trust.
+	@trust {
+		method GET HEAD
+		path /_seed/ca.crt /_seed/ca.mobileconfig /_seed/trust /_seed/hello/assets/* /_seed/setup/state
+	}
+	handle @trust {
 		reverse_proxy unix//run/care/seed.sock
 	}
 	handle {

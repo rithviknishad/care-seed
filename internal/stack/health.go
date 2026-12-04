@@ -110,8 +110,20 @@ func Failing(ctx context.Context) []string {
 
 // HasSuperuser reports whether Care has a superuser yet.
 func HasSuperuser(ctx context.Context) bool {
-	out, err := host.Run(ctx, "podman", "exec", "care-db", "psql", "-U", "care", "-d", "care", "-tAc",
-		"select count(*) from users_user where is_superuser")
-	n, _ := strconv.Atoi(strings.TrimSpace(out))
+	n, err := Superusers(ctx)
 	return err == nil && n > 0
+}
+
+// Superusers counts Care's superusers. It fails while the database is not running, and reports 0
+// while Care has not made its tables yet.
+func Superusers(ctx context.Context) (int, error) {
+	out, err := host.Run(ctx, "podman", "exec", "care-db", "psql", "-U", "care", "-d", "care", "-tAc",
+		"select count(*) from users_user where is_superuser and not deleted")
+	if err != nil {
+		if strings.Contains(out+err.Error(), "does not exist") {
+			return 0, nil
+		}
+		return 0, err
+	}
+	return strconv.Atoi(strings.TrimSpace(out))
 }

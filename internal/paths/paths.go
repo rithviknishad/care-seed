@@ -38,10 +38,13 @@ const (
 	Plugs     = Var + "/plugs"
 	Backups   = Var + "/backups"
 	State     = Var + "/state.json"
+	Setup     = Var + "/setup.json"         // the welcome flow's state; written by the agent
+	Answers   = Var + "/setup/answers.json" // 0600: the answers given in Hello, without the password
 
 	Run      = "/run/care"
 	Socket   = Run + "/seed.sock"
 	Starting = Run + "/starting" // exists while Care is not ready; Caddy shows the starting page
+	Hello    = Run + "/hello"    // exists until the first account is made; Caddy sends / and /login to Hello
 
 	Quadlets = "/etc/containers/systemd"
 	Units    = "/etc/systemd/system"

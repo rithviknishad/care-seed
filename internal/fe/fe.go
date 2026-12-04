@@ -139,19 +139,43 @@ func untar(r io.Reader, dir string) error {
 	return err
 }
 
-// Defaults are the runtime settings every CARE Seed box needs. The operator's fe_env wins.
+// PlugURL is where the agent serves the care_seed_fe plug (the Setup Assistant and "This box").
+const PlugURL = "/_seed/plug/assets/remoteEntry.js"
+
+// Defaults are the runtime settings every CARE Seed box needs (plan 11 §8). Solution templates,
+// this box's setup, and the operator's fe_env are layered on top.
 func Defaults() map[string]any {
 	return map[string]any{
 		// Same origin: the API is behind the same Caddy, under whatever name staff typed.
 		"REACT_CARE_API_URL": "",
+		"REACT_ENABLED_APPS": "seed/care_seed_fe@" + PlugURL,
+		// Patients' OTP sign-in needs SMS, which a box has not.
+		"REACT_DISABLE_PATIENT_LOGIN": "true",
+		// No calls to the online app store.
+		"REACT_APP_STORE_API_URL": "",
+		// Hello sets up the state and the district only.
+		"REACT_PATIENT_REG_MIN_GEO_ORG_LEVELS_REQUIRED": "2",
+		"REACT_DEFAULT_PAYMENT_METHOD":                  "cash",
+		"REACT_PAYMENT_LOCATION_REQUIRED":               "false",
 	}
 }
 
-// WriteRuntimeEnv writes runtime-env.js into the bundle with digest.
-func WriteRuntimeEnv(digest string, env map[string]any) (bool, error) {
+// ErrorReportsOff turns off the web app's error reports. An empty DSN falls back to upstream's, so
+// this is a valid DSN on a host that never resolves (RFC 6761); care_fe wants both settings or
+// neither.
+var ErrorReportsOff = map[string]any{
+	"REACT_SENTRY_DSN":         "https://off@sentry.invalid/0",
+	"REACT_SENTRY_ENVIRONMENT": "off",
+}
+
+// WriteRuntimeEnv writes runtime-env.js into the bundle with digest: the defaults, then each
+// layer in order.
+func WriteRuntimeEnv(digest string, layers ...map[string]any) (bool, error) {
 	merged := Defaults()
-	for k, v := range env {
-		merged[k] = v
+	for _, env := range layers {
+		for k, v := range env {
+			merged[k] = v
+		}
 	}
 	keys := make([]string, 0, len(merged))
 	for k := range merged {

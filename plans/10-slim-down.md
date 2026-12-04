@@ -244,7 +244,7 @@ and bucket-policy quirks, the Caddy routes, the measured memory caps, the onboar
 | Phase | Delivers | Done when |
 |---|---|---|
 | 1. Core | `care` binary (`install`, `status`, `update`, `backup`, `restore`), quadlets, Caddy, FE bundle, `install.sh`, release workflow. Old trees deleted on the branch. | `curl … \| sh` on a fresh Pi OS trixie (lumine) and on Ubuntu 24.04 amd64 gives a working Care at `https://<host>.local` in one command; `care update` and a backup/restore round trip work. |
-| 2. Welcome | setup script + `clinic` and `pharmacy` templates, the welcome flow, the box page, the nightly setup CI job | A person who never saw Care sets up a clinic on lumine in under 10 minutes (stopwatch), ends signed in, staff can sign in from a phone. |
+| 2. Welcome | setup script + `clinic` and `pharmacy` templates, the welcome flow, the box page, the nightly setup CI job | A person who never saw Care sets up a clinic on lumine in under 10 minutes (stopwatch), ends signed in, staff can sign in from a phone. Built and tested in the test box (§12b); lumine and the nightly job are still to do. |
 | 3. Boards | image customizer, `rpi` and `radxa-zero3` profiles, `ro-root` spike and implementation, `.deb` | Both images boot to the welcome flow offline; the Radxa root stays read-only after a week of use (`findmnt /`), the SSD holds all writes. |
 | 4. Options | public names with real certificates, off-site backup, auto-update, remote access | each optional and off by default |
 
@@ -266,7 +266,7 @@ one dependency (`gopkg.in/yaml.v3`). Where it differs from the sections above:
 | New addresses | the agent re-renders the Caddyfile every minute and reloads Caddy if the LAN IPs changed | |
 | Backups | also hold the root CA, secrets and config; restore keeps this box's database login and pins the backup's versions | a restored or replacement box keeps device trust; the schema matches the code |
 | Rollback | `care rollback` = restore the newest `pre-update` backup; a failed `care update` does it by itself | one mechanism for both |
-| First account | `sudo care manage createsuperuser` (any `manage.py` command) | the welcome flow is phase 2 |
+| First account | `sudo care manage createsuperuser` (any `manage.py` command) | the welcome flow is phase 2 (now built, §12b) |
 | Extra commands | `care render <dir>` (CI renders the files and checks them with podman 4.9's quadlet generator and `caddy validate`), `care uninstall [--purge]` | |
 | Test box | `test/box/run.sh [debian:trixie\|ubuntu:24.04]`: a privileged systemd container running the real install | no hardware needed for the install path |
 | Start order on podman 4.9 | its quadlet ignores `Notify=healthy` (the unit is active at once), so `care-api` and `care-worker` run `ExecStartPre=care wait-healthy care-beat`; "ready" = the API answers **and** podman sees beat and the API healthy | found on Ubuntu 24.04: Care answered while migrations still ran |
@@ -306,6 +306,53 @@ the real VM never shows it. The cause inside the nested box is not pinned down. 
 before it calls a crash loop, which is enough for a real machine but not for that box.
 
 Not yet tested: real hardware (lumine; needs the owner's go-ahead, D8), first-migrate time on a Pi 5 or an RK3566.
+
+## 12b. Phase 2 as built (2026-12-04, branch `care-seed-welcome`)
+
+The welcome of plan 11: **Hello** (served by the agent before Care has an account), the **setup script** (inside
+`care-api`, through `manage.py shell -c`), the `clinic` and `pharmacy` **templates**, and the **`care_seed_fe` plug**
+(the Setup Assistant and "This box" inside Care). What differs from plan 11's design is in plan 11 §13.
+
+| Change to phase 1 | Why |
+|---|---|
+| Caddy sends `/` and `/login` to `/_seed/hello/` while `/run/care/hello` exists (the agent keeps it in step with `setup.json`, as it does `starting`) | Care's front door is the welcome until the first account exists. |
+| `DJANGO_ADMIN_URL=django-admin`; Caddy sends `/django-admin/*` to the API and `/admin/*` to the web app | With one origin, phase 1 sent every reload of Care's `/admin/...` pages to Django. |
+| The trust page, its assets, the certificate downloads and `/_seed/setup/state` answer over plain HTTP | A phone opens the trust steps before it trusts the box. |
+| `runtime-env.js` in layers: CARE Seed's defaults (now also the plug, no patient OTP sign-in, no app store, two address levels, cash), the solution's settings, the district, `error_reports`, then `fe_env` | plan 11 §8 |
+| `care up` decides the setup state of a box that has none: done if Care already has a superuser, open if not; a restore closes Hello when the backup's Care has a superuser | Phase 1 boxes and restored boxes never show Hello. |
+| `state.json`'s unused `setup_done` (and the backup's) is gone; `config.yaml` has `error_reports` | |
+| `care setup reset` | Hands the welcome to another device. |
+| CI and the release build `web/` (Node, `npm ci`) before `go build`; without that build the binary still builds and says its pages are missing | |
+
+### Phase 2 test results (2026-12-04, arm64 test box on Docker Desktop, Debian 13, podman 5.4, Care `cdc603d`, care_fe `develop`)
+
+Each run: a fresh test box (`test/box/run.sh`, images cached), `care up` with the branch's binary, then
+`test/box/welcome.cjs` (Playwright, Chromium) walks it as a newcomer, starting while Care still migrates.
+
+| Check | Result |
+|---|---|
+| While `care up` still migrates, `/` and `/login` answer `302 → /_seed/hello/`; Hello answers; `/_seed/trust`, both certificate downloads and the plug's `remoteEntry.js` answer | pass |
+| Hello H1–H8 on a laptop-sized screen during the first migrate; H6 refuses `password123` with Django's list ("This password is too common") | pass |
+| H9 shows real progress (for example "324 done" migrations; the total is not known, so no bar), then sets the clinic up: Care was ready about 75 s after H8, and the setup script then took 2–3 s | pass |
+| H10 hands off: Care opens at `/admin/seed/welcome` signed in as the new operator (no sign-in page) | pass |
+| Setup Assistant W1 (what was set up), W2 (two staff), W3 (sign-in cards with QR codes), W4 → the clinic's overview | pass |
+| A staff member signs in at `/login` with the username and first password from their card, and sees the facility | pass (clinic: a receptionist added later from **This box**, on a phone-sized screen; pharmacy: the pharmacist) |
+| A second phone number already in Care is refused on that person's row | pass |
+| **Clinic** (`clinic`): 5 departments, 5 rooms and 2 beds, 4 forms, 2 value sets, 30 medicines, Receptionist role, pharmacy service; `runtime-env.js` has the clinic's settings and the district | pass |
+| **Pharmacy** (`pharmacy`), with "Don't send" on H7: 2 departments, 2 rooms, 30 medicines with prices and products, "Pharmacist in charge"; Care's sidebar hides appointments, queues, referrals and resources; `runtime-env.js` has `REACT_SENTRY_DSN=https://off@sentry.invalid/0` | pass |
+| Hello is closed after the hand-off: `/` goes to Care's sign-in, `/_seed/setup/state` says `done`, Hello says "Care is set up" | pass |
+| Another device while Hello is held: "Someone is setting up this box"; `sudo care setup reset` frees it | pass |
+| The setup script run twice on the same box (clinic, then pharmacy) finds what exists and makes the rest | pass |
+| `care up` again on a set-up box (new binary): Hello stays closed; the Caddyfile and `care.env` move Django's admin to `/django-admin/` | pass |
+| The whole clinic walk-through again on a phone-sized touch screen (390 × 844), from a fresh `care up`, with the final build: Hello, hand-off, W1–W4, This box, a doctor signing in with his card | pass, no unexpected browser errors |
+
+Found and fixed on the way: Caddy read `redir /_seed/hello/ 302` as a path matcher (it needs `redir * …`); phase 1's
+`/admin/*` route sent the hand-off to Django's admin; the pharmacy has no forms or beds, and the summary sent `null`
+lists, which stopped the Setup Assistant.
+
+Not done: the stopwatch test on lumine with a person who never saw Care (needs the owner, D8), the nightly CI job that
+applies each template to `care:latest`, translations of Hello and the plug (R10), and the clock and disk screens (H0,
+H2: phase 3).
 
 ## 13. Decisions taken (override any)
 

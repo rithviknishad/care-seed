@@ -23,8 +23,10 @@ import (
 	"github.com/rithviknishad/care-seed/internal/host"
 	"github.com/rithviknishad/care-seed/internal/paths"
 	"github.com/rithviknishad/care-seed/internal/pki"
+	"github.com/rithviknishad/care-seed/internal/setup"
 	"github.com/rithviknishad/care-seed/internal/stack"
 	"github.com/rithviknishad/care-seed/internal/state"
+	"github.com/rithviknishad/care-seed/internal/webui"
 )
 
 //go:embed web
@@ -45,16 +47,27 @@ func Serve(ctx context.Context) error {
 	}
 	os.Chmod(sock, 0o660)
 
+	api := newSetupAPI()
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /_seed/ca.crt", caCert)
+	mux.HandleFunc("GET /_seed/ca.mobileconfig", caProfile)
 	mux.HandleFunc("GET /_seed/starting", page("starting.html"))
 	mux.HandleFunc("GET /_seed/{$}", page("box.html"))
 	mux.HandleFunc("GET /_seed/api/status", status)
 	static, _ := fs.Sub(web, "web")
 	mux.Handle("GET /_seed/static/", http.StripPrefix("/_seed/", http.FileServerFS(static)))
+	// Hello (the welcome before Care) and the care_seed_fe plug (inside Care), built from web/.
+	mux.Handle("GET /_seed/hello/", spa(webui.Hello(), "/_seed/hello/"))
+	mux.Handle("GET /_seed/hello", http.RedirectHandler("/_seed/hello/", http.StatusFound))
+	mux.Handle("GET /_seed/trust", spa(webui.Hello(), "/_seed/trust"))
+	mux.Handle("GET /_seed/plug/", plugFiles(webui.Plug()))
+	mux.HandleFunc("GET /_seed/plug/solution.json", solution)
+	api.routes(mux)
+	// Not under /_seed/, so Caddy never forwards it: only "care setup reset" on the box calls it.
+	mux.HandleFunc("POST /local/setup/reset", api.reset)
 
 	srv := &http.Server{Handler: mux, ReadHeaderTimeout: 10 * time.Second}
-	go watch(ctx)
+	go watch(ctx, api)
 	go func() {
 		<-ctx.Done()
 		sh, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -68,9 +81,9 @@ func Serve(ctx context.Context) error {
 	return nil
 }
 
-// watch keeps the box consistent: the starting page while Care is not ready, the buckets, and
-// Caddy's addresses when DHCP moves the box.
-func watch(ctx context.Context) {
+// watch keeps the box consistent: the starting page while Care is not ready, Hello until the
+// first account exists, the buckets, and Caddy's addresses when DHCP moves the box.
+func watch(ctx context.Context, api *setupAPI) {
 	bucketsOK := false
 	var lastCheck, lastBucketLog time.Time
 	tick := time.NewTicker(5 * time.Second)
@@ -78,6 +91,10 @@ func watch(ctx context.Context) {
 	for {
 		ready := stack.CareReady(ctx)
 		box.SetStarting(!ready)
+		api.tick()
+		if st, err := setup.Begin(ctx); err == nil {
+			setup.SyncHello(st)
+		}
 		if !bucketsOK && ready {
 			err := ensureBuckets(ctx)
 			bucketsOK = err == nil
@@ -151,7 +168,7 @@ type Status struct {
 	Name        string       `json:"name"`
 	Addresses   []string     `json:"addresses"`
 	Ready       bool         `json:"ready"`
-	SetupDone   bool         `json:"setup_done"`
+	Setup       setup.Phase  `json:"setup"`
 	Current     state.Pins   `json:"current"`
 	Available   bool         `json:"update_available"`
 	BackupAt    time.Time    `json:"backup_at,omitzero"`
@@ -166,10 +183,12 @@ func CurrentStatus(ctx context.Context) Status {
 	b, err := box.Load()
 	if err == nil {
 		s.Name, s.Addresses, _ = stack.Addresses(b.Cfg)
-		s.SetupDone = b.State.SetupDone
 		s.Current = b.State.Current
 		s.Available = b.State.Available != nil
 		s.BackupAt, s.UpdatedAt = b.State.BackupAt, b.State.UpdatedAt
+	}
+	if st, err := setup.Load(); err == nil {
+		s.Setup = st.Phase
 	}
 	s.Ready = stack.CareReady(ctx)
 	s.Units = stack.Units(ctx)

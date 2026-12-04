@@ -9,12 +9,15 @@
 | `care-beat` | Celery beat; migrates the database first, so `care-api` and `care-worker` start after it |
 | `care-api`, `care-worker` | Care's API and background tasks |
 | `care-caddy` | HTTPS, the web app, and the routes to the API, the files and the agent |
-| `care-seed.service` | The agent: the box page at `/_seed/`, the "getting ready" page, the S3 buckets, and new LAN addresses |
+| `care-seed.service` | The agent: the welcome (`/_seed/hello/`) and its setup API, the `care_seed_fe` plug, the trust page, the "getting ready" page, the S3 buckets, and new LAN addresses |
 | `care-backup.timer` | The daily backup |
 | `care-update.timer` | The nightly update, only with `update.auto: true` |
 
 The containers share the podman network `systemd-care` and find each other by name. Only Caddy publishes ports
 (80, 443); the API (9000) and versitygw (7070) are also published on 127.0.0.1 for the agent.
+
+Caddy sends `/api/`, `/static/` and Django's own admin, `/django-admin/`, to Care's API; the web app has every other
+path, `/admin/…` included (Care's admin pages and **This box**, `/admin/seed`). `/_seed/…` is the agent's.
 
 | Path | Holds |
 |---|---|
@@ -26,6 +29,7 @@ The containers share the podman network `systemd-care` and find each other by na
 | `/var/lib/care/fe/<digest>/`, `fe/current` | web app bundles |
 | `/var/lib/care/backups/` | backups |
 | `/var/lib/care/state.json` | pinned versions, the previous versions, last backup and update |
+| `/var/lib/care/setup.json` | the welcome's state: open, done, the solution and the facility it set up |
 
 ## Status and problems
 

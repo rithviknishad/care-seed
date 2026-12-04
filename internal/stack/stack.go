@@ -146,6 +146,9 @@ func NewModel(cfg config.Config, pins state.Pins, memMB int) Model {
 		// Caddy answers only for the box's own names, so Django need not check Host again; this
 		// keeps Care running when DHCP hands the box a new address.
 		"DJANGO_ALLOWED_HOSTS": `["*"]`,
+		// The web app owns /admin/… (its admin pages, and the plug's /admin/seed); Django's own
+		// admin moves aside, since both share one origin here.
+		"DJANGO_ADMIN_URL":     "django-admin",
 		"CSRF_TRUSTED_ORIGINS": mustJSON(origins),
 		"CURRENT_DOMAIN":       "https://" + m.Name,
 

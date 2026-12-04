@@ -28,6 +28,10 @@ type Config struct {
 	Backup Backup `yaml:"backup"`
 	Update Update `yaml:"update"`
 
+	// ErrorReports sends the Care web app's error reports to the Care team (upstream's default).
+	// Hello asks; false turns them off. Unset means true.
+	ErrorReports *bool `yaml:"error_reports,omitempty"`
+
 	// CareEnv adds to or overrides Care's settings (care.env).
 	CareEnv map[string]string `yaml:"care_env,omitempty"`
 	// FEEnv adds to or overrides the REACT_* settings in /runtime-env.js.
@@ -78,6 +82,9 @@ func Default() Config {
 		Update: Update{Auto: false, At: "03:30"},
 	}
 }
+
+// SendsErrorReports reports whether Care's web app may send error reports.
+func (c Config) SendsErrorReports() bool { return c.ErrorReports == nil || *c.ErrorReports }
 
 // Load reads the config file over the defaults. A missing file gives the defaults.
 func Load() (Config, error) {

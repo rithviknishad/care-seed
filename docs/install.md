@@ -37,11 +37,21 @@ Running it again is safe: it keeps the data, secrets and versions, and applies c
 
 ## After the install
 
-- **First account:** `sudo care manage createsuperuser`. (The welcome flow that does this from the browser comes in
-  phase 2.)
-- **Trust the box on each device:** open `http://<box>.local/_seed/ca.crt`, save it, and install it as a CA
-  certificate. The box page `https://<box>.local/_seed/` has the steps per OS and the certificate's fingerprint. The
-  certificate can only vouch for `.local` names and private IP addresses.
+- **The welcome:** open `https://<box>.local` (or the box's IP address) on a phone or computer on the clinic's
+  network. Until Care has its first account, Care's front door is the welcome ("Hello", served by the agent at
+  `/_seed/hello/`): language, what the box is for (Clinic or Pharmacy), the clinic's name, place and phone, and your
+  account, which becomes Care's administrator. It then asks whether Care may send error reports, shows how to trust
+  the box, sets the clinic up inside Care, and signs you in. Inside Care, the Setup Assistant (`/admin/seed/welcome`)
+  adds your team and prints their sign-in cards; **Admin → This box** (`/admin/seed`) has it later.
+- **Who can do it:** the first person to open the welcome holds it; another device sees "Someone is setting up this
+  box". There is no setup code. To hand over to another device: `sudo care setup reset`. The hold also lapses after
+  15 idle minutes.
+- **Without the welcome:** a box that already has a Care superuser (for example one made with
+  `sudo care manage createsuperuser`, or restored from a backup) never shows it.
+- **Trust the box on each device:** open `http://<box>.local/_seed/trust` (plain HTTP, so it opens before the device
+  trusts the box), or scan the QR code the welcome and **This box** show. It has the steps for each kind of device and
+  the downloads (`/_seed/ca.crt`, and `/_seed/ca.mobileconfig` for iPhone and iPad). The certificate can only vouch for
+  `.local` names and private IP addresses.
 - **Address:** `https://<hostname>.local` (mDNS), or the IP address. Set another name with `name:` in
   `/etc/care/config.yaml`.
 

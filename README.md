@@ -14,15 +14,12 @@ curl -fsSL get-care.rithviknishad.dev | sh
 
 That address serves the latest release's `install.sh` (the same as
 `https://github.com/rithviknishad/care-seed/releases/latest/download/install.sh`). The script asks for sudo, checks the
-download's SHA-256 and runs `care up`, which installs podman, starts Care and prints its address. The first start
-prepares the database and takes several minutes. Then make the first account:
+download's SHA-256 and runs `care up`, which installs podman, starts Care and prints its address.
 
-```bash
-sudo care manage createsuperuser
-```
-
-Each device trusts the box once, so Care opens without a warning: open `http://<box>.local/_seed/ca.crt` on the
-device, or see the box page at `https://<box>.local/_seed/`.
+Then open that address on a phone or computer on the same network. Care's welcome asks a few questions (language, what
+the box is for, the clinic's name and place, and your account), shows how to make your devices trust the box, sets
+the clinic up, and signs you in to Care. There, the Setup Assistant adds your team and prints their sign-in cards. The
+first person to finish the welcome becomes Care's administrator.
 
 ## Use
 
@@ -35,6 +32,7 @@ device, or see the box page at `https://<box>.local/_seed/`.
 | `care backup` / `care backups` / `care restore <dir\|latest>` | Backups (also daily at 02:30) |
 | `care rollback` | Back to the versions and data from before the last update |
 | `care up` | Repairs the box and applies changes to `/etc/care/config.yaml` |
+| `sudo care setup reset` | Lets another phone or computer take over the welcome (before the first account exists) |
 | `sudo care down` | Stops Care; `care up` starts it again |
 
 More: [docs/install.md](docs/install.md), [docs/operate.md](docs/operate.md), [docs/configure.md](docs/configure.md).

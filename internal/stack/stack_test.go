@@ -33,6 +33,15 @@ func TestRender(t *testing.T) {
 			t.Errorf("%s not rendered", p)
 		}
 	}
+	caddy := string(out["/etc/care/caddy/Caddyfile"])
+	for _, want := range []string{"redir * /_seed/hello/ 302", "/django-admin/*"} {
+		if !strings.Contains(caddy, want) {
+			t.Errorf("Caddyfile lacks %q", want)
+		}
+	}
+	if strings.Contains(caddy, " /admin/*") {
+		t.Error("Caddyfile sends /admin/* to the API; the web app owns it")
+	}
 	env := string(out["/etc/care/care.env"])
 	for _, want := range []string{"USE_SMS=True", "EXTRA=1", "CURRENT_DOMAIN=https://clinic.lan", "GUNICORN_WORKERS=3",
 		`CSRF_TRUSTED_ORIGINS=["https://*.local","https://localhost","https://clinic.lan"]`} {
@@ -40,7 +49,7 @@ func TestRender(t *testing.T) {
 			t.Errorf("care.env lacks %s", want)
 		}
 	}
-	caddy := string(out["/etc/care/caddy/Caddyfile"])
+	caddy = string(out["/etc/care/caddy/Caddyfile"])
 	if !strings.Contains(caddy, "https://clinic.lan, ") || !strings.Contains(caddy, "/patient-bucket/*") {
 		t.Errorf("Caddyfile:\n%s", caddy)
 	}

@@ -15,6 +15,8 @@ arch="$($engine info --format '{{.Architecture}}' 2>/dev/null || uname -m)"
 case "$arch" in x86_64 | amd64) arch=amd64 ;; *) arch=arm64 ;; esac
 
 if [ -z "${RELEASE:-}" ]; then
+  # Hello and the plug (web/) are embedded in the binary: build them first.
+  (cd "$root/web" && { [ -d node_modules ] || npm ci --no-audit --no-fund; } && npm run build)
   (cd "$root" && CGO_ENABLED=0 GOOS=linux GOARCH="$arch" go build -trimpath -o "$root/dist/care-seed_linux_$arch" ./cmd/care)
 fi
 $engine build -q -t seed-box --build-arg "BASE=docker.io/library/$base" -f "$here/Containerfile" "$here"

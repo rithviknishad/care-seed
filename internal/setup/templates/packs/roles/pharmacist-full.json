@@ -1,0 +1,28 @@
+{
+  "name": "Pharmacist in charge",
+  "description": "Runs a pharmacy alone: Care's Pharmacist role, plus the facility, the catalog and prices, receiving stock, registering patients, and billing.",
+  "base": "Pharmacist",
+  "permissions": [
+    "can_read_facility",
+    "can_view_facility_organization",
+    "can_list_facility_organization_users",
+    "can_create_patient",
+    "can_write_patient",
+    "can_create_encounter",
+    "can_list_encounter",
+    "can_read_encounter",
+    "can_write_product_knowledge",
+    "can_write_product",
+    "can_write_charge_item_definition",
+    "can_set_charge_item_definition",
+    "can_write_resource_category",
+    "can_write_supply_request",
+    "can_write_supply_delivery",
+    "can_write_external_supply_delivery",
+    "can_create_account",
+    "can_update_account",
+    "can_update_charge_item",
+    "can_cancel_charge_item",
+    "can_write_medication_return"
+  ]
+}

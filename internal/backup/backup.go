@@ -25,13 +25,12 @@ import (
 
 // Manifest describes a backup.
 type Manifest struct {
-	Version   int        `json:"version"`
-	Created   time.Time  `json:"created"`
-	Host      string     `json:"host"`
-	Reason    string     `json:"reason,omitempty"`
-	Pins      state.Pins `json:"pins"`
-	SetupDone bool       `json:"setup_done"`
-	DBBytes   int64      `json:"db_bytes"`
+	Version int        `json:"version"`
+	Created time.Time  `json:"created"`
+	Host    string     `json:"host"`
+	Reason  string     `json:"reason,omitempty"`
+	Pins    state.Pins `json:"pins"`
+	DBBytes int64      `json:"db_bytes"`
 }
 
 // Backup is one backup on the disk.
@@ -126,7 +125,7 @@ func Create(ctx context.Context, dir, reason string, st state.State) (Backup, er
 
 	m := Manifest{
 		Version: 1, Created: now.UTC(), Host: host.Hostname(), Reason: reason,
-		Pins: st.Current, SetupDone: st.SetupDone, DBBytes: fi.Size(),
+		Pins: st.Current, DBBytes: fi.Size(),
 	}
 	raw, _ := json.MarshalIndent(m, "", "  ")
 	if err := os.WriteFile(filepath.Join(tmp, "manifest.json"), append(raw, '\n'), 0o600); err != nil {

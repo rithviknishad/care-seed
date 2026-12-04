@@ -15,6 +15,7 @@ import (
 	"github.com/rithviknishad/care-seed/internal/host"
 	"github.com/rithviknishad/care-seed/internal/oci"
 	"github.com/rithviknishad/care-seed/internal/paths"
+	"github.com/rithviknishad/care-seed/internal/setup"
 	"github.com/rithviknishad/care-seed/internal/stack"
 	"github.com/rithviknishad/care-seed/internal/state"
 )
@@ -103,7 +104,7 @@ func (b *Box) Apply(ctx context.Context, pins state.Pins, alsoChanged ...string)
 			return err
 		}
 	}
-	if _, err := fe.WriteRuntimeEnv(pins.FE, b.Cfg.FEEnv); err != nil {
+	if _, err := WriteRuntimeEnv(b.Cfg, pins.FE); err != nil {
 		return err
 	}
 	if err := fe.Switch(pins.FE); err != nil {
@@ -168,6 +169,31 @@ func (b *Box) Apply(ctx context.Context, pins state.Pins, alsoChanged ...string)
 	}
 	b.State.Current = pins
 	return b.State.Save()
+}
+
+// WriteRuntimeEnv writes the web app's runtime-env.js into the bundle with digest: CARE Seed's
+// defaults, the solution's settings, this box's setup, the error-reports choice, then the
+// operator's fe_env (plan 11 §8).
+func WriteRuntimeEnv(cfg config.Config, digest string) (bool, error) {
+	var layers []map[string]any
+	if st, err := setup.Load(); err == nil {
+		if t := setup.Get(st.Template); t != nil {
+			solution := map[string]any{}
+			for k, v := range t.Settings {
+				solution[k] = v
+			}
+			layers = append(layers, solution)
+		}
+		if st.District != "" {
+			// New patients' address starts at the clinic's district.
+			layers = append(layers, map[string]any{"REACT_PATIENT_REGISTRATION_DEFAULT_GEO_ORG": st.District})
+		}
+	}
+	if !cfg.SendsErrorReports() {
+		layers = append(layers, fe.ErrorReportsOff)
+	}
+	layers = append(layers, cfg.FEEnv)
+	return fe.WriteRuntimeEnv(digest, layers...)
 }
 
 // ErrNotReady is returned when Care does not come up in time.

@@ -1,0 +1,49 @@
+# The Clinic solution: what Hello's "Clinic" sets up in Care. See plans/11-onboarding.md §7.
+id: clinic
+order: 1
+label: Clinic
+noun: clinic
+summary: "Consultations, nursing, a small pharmacy and sample collection."
+icon: stethoscope
+facility: {care_type: Private Hospital, placeholder: Sunrise Clinic}
+departments:
+  - {key: medicine, name: General Medicine, description: Doctors and consultations.}
+  - {key: nursing, name: Nursing, description: "Nurses, triage, and observation."}
+  - {key: desk, name: Front Desk, description: "Registration, appointments, and billing."}
+  - {key: pharmacy, name: Pharmacy, description: Dispensing and the medicine store.}
+  - {key: lab, name: Laboratory, description: Sample collection and tests.}
+locations:
+  - {name: Reception, form: ro, mode: kind, departments: [desk]}
+  - {name: Consultation Room 1, form: ro, mode: kind, departments: [medicine]}
+  - name: Observation
+    form: wa
+    mode: kind
+    departments: [nursing, medicine]
+    children:
+      - {name: Observation Bed 1, form: bd, mode: instance}
+      - {name: Observation Bed 2, form: bd, mode: instance}
+  - {name: Pharmacy Store, form: ro, mode: kind, departments: [pharmacy]}
+  - {name: Sample Collection, form: ro, mode: kind, departments: [lab]}
+# Offered on the Setup Assistant's team screen, in this order. "root" is the facility's
+# Administration organisation.
+roles:
+  - {key: doctor, label: Doctor, care_role: Doctor, department: medicine}
+  - {key: nurse, label: Nurse, care_role: Nurse, department: nursing}
+  - {key: receptionist, label: Receptionist, custom: receptionist, department: desk}
+  - {key: pharmacist, label: Pharmacist, care_role: Pharmacist, department: pharmacy}
+  - {key: admin, label: Clinic administrator, care_role: Facility Admin, department: root}
+services:
+  - {name: Pharmacy, internal_type: pharmacy, locations: [Pharmacy Store], department: pharmacy}
+packs: [roles/receptionist, valuesets/clinic-common, forms/clinic-basic, medicines/essential]
+prices: false
+# Added to Care's runtime-env.js (plan 11 §8).
+care_settings:
+  REACT_ALLOWED_ENCOUNTER_CLASSES: amb,obsenc,emer
+  REACT_DEFAULT_ENCOUNTER_TYPE: amb
+  REACT_ENABLE_MINIMAL_PATIENT_REGISTRATION: "true"
+  REACT_ENABLE_TOKEN_GENERATION_IN_PATIENT_HOME: "true"
+hidden_nav_items: []
+# The Setup Assistant's last screen.
+finish:
+  primary: {label: Register a patient, icon: user-plus, path: "/facility/{facility}/patient/create"}
+  secondary: {label: Open the clinic, path: "/facility/{facility}/overview"}

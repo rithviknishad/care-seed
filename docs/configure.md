@@ -30,6 +30,10 @@ update:
   auto: false      # true: install updates every night at "at"
   at: "03:30"
 
+# Whether Care's web app sends error reports to the Care team (upstream's default: yes). The welcome
+# asks; Admin → This box changes it. false writes an unresolvable Sentry address into runtime-env.js.
+error_reports: true
+
 # Care's settings (care.env). CARE Seed's own values can be overridden here.
 care_env:
   CONN_MAX_AGE: "60"
@@ -41,6 +45,11 @@ care_env:
 fe_env:
   REACT_DEFAULT_COUNTRY: IN
 ```
+
+`runtime-env.js` is written in layers, later ones winning: CARE Seed's defaults (the same-origin API, the
+`care_seed_fe` plug, no patient OTP sign-in, …), the solution chosen in the welcome (for example the pharmacy's
+billing settings, from `internal/setup/templates/*.yaml`), this box's district for new patients' addresses, the
+error-reports choice, then `fe_env`.
 
 ## Names and certificates
 

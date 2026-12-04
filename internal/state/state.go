@@ -44,7 +44,6 @@ type State struct {
 	Current  Pins  `json:"current"`
 	Previous *Pins `json:"previous,omitempty"`
 
-	SetupDone   bool      `json:"setup_done"`
 	InstalledAt time.Time `json:"installed_at"`
 	UpdatedAt   time.Time `json:"updated_at,omitzero"`
 	CheckedAt   time.Time `json:"checked_at,omitzero"`
