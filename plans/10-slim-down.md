@@ -301,7 +301,7 @@ repository renamed to `care-seed` and a first release), first-migrate time on a 
 | # | Decision | Why |
 |---|---|---|
 | D1 | The project is **CARE Seed** (`care-seed`); the CLI and binary are `care` (`care up` sets up, repairs and starts; `care down` stops); the package is `care-seed`; paths are `/etc/care`, `/var/lib/care` and `/run/care`; units and containers are `care-*`, with `care.target` and the agent `care-seed.service`; the agent's URLs are `/_seed/*` and the plug is `care_seed_fe`. The GitHub repository is renamed by the owner (the Go module and `install.sh` already say `rithviknishad/care-seed`), and `get.ohc.network` is to serve the latest `install.sh`. | The owner's names (2026-12-04, replacing Diya the same day). `care up` says what it does; on the box, everything is Care's. |
-| D2 | Rewrite on a branch; delete old trees there once the new path works. | The coupling in the old agent (render model, service layer) makes pruning slower than a rewrite. Tags `v0.3.x` keep the old code. |
+| D2 | Rewrite on a branch; delete old trees there once the new path works. | The coupling in the old agent (render model, service layer) makes pruning slower than a rewrite. `main` at `f2c8902` keeps the old code (the old agent had no `v*` tags). |
 | D3 | Podman network, not a pod. | Ubuntu 24.04 LTS (podman 4.9). |
 | D4 | Setup open to the first visitor until done; Care superuser auth afterwards. | One account system; the same model as Home Assistant. |
 | D5 | Daily `pg_dump` backups, no PITR. | Simplicity; §8. |
