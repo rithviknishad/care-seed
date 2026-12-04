@@ -1,0 +1,79 @@
+name: setup
+
+# Every night, a newcomer sets up each solution template with Hello on a fresh Ubuntu 24.04 VM,
+# against the newest upstream Care (care:latest) and care_fe (care_fe-build:develop). CARE Seed
+# follows those moving tags, so this is the early warning that an upstream change broke the setup.
+# GitHub emails a failed scheduled run to whoever last changed the schedule below.
+# It also runs on pull requests that change the setup.
+
+on:
+  schedule:
+    - cron: '30 1 * * *' # 07:00 in India
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/setup.yml
+      - internal/setup/**
+      - internal/server/setup.go
+      - web/**
+      - test/box/welcome.cjs
+      - test/box/check_setup.py
+
+permissions:
+  contents: read
+
+jobs:
+  template:
+    strategy:
+      fail-fast: false
+      matrix:
+        template: [clinic, pharmacy]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: Build care
+        run: |
+          npm ci --prefix web --no-audit --no-fund
+          npm run --prefix web build
+          CGO_ENABLED=0 go build -trimpath -o care ./cmd/care
+      - name: care up
+        run: sudo ./care up
+      - name: Versions
+        run: |
+          sudo care status
+          sudo podman inspect --format 'care commit {{index .Config.Labels "org.opencontainers.image.revision"}}' care-api || true
+      - name: Playwright
+        run: |
+          npm install --prefix "$RUNNER_TEMP/pw" --no-audit --no-fund playwright@1.65.2
+          npx --prefix "$RUNNER_TEMP/pw" playwright install --with-deps chromium
+      - name: Hello and the Setup Assistant (test/box/welcome.cjs)
+        env:
+          TEMPLATE: ${{ matrix.template }}
+          NODE_PATH: ${{ runner.temp }}/pw/node_modules
+        run: node test/box/welcome.cjs https://localhost "$RUNNER_TEMP/out/shots"
+      - name: What the template made
+        run: |
+          in="$RUNNER_TEMP/input.json"
+          SEED_DUMP=${{ matrix.template }} SEED_OUT="$in" go test ./internal/setup -run TestDump
+          # shellcheck disable=SC2024 # the runner's own file
+          sudo care manage shell -c "$(cat test/box/check_setup.py)" < "$in"
+          curl -sk https://localhost/runtime-env.js > "$RUNNER_TEMP/env.js"
+          jq -r '.template.care_settings | to_entries[] | "  \(.key | tojson): \(.value | tojson),"' "$in" > "$RUNNER_TEMP/want.txt"
+          if grep -vxFf "$RUNNER_TEMP/env.js" "$RUNNER_TEMP/want.txt"; then
+            echo "runtime-env.js lacks the template's settings above"; exit 1
+          fi
+      - name: Logs
+        if: failure()
+        run: |
+          mkdir -p "$RUNNER_TEMP/out"
+          sudo care status 2>&1 | tee "$RUNNER_TEMP/out/status.txt"
+          sudo care logs -n 3000 2>&1 | tee "$RUNNER_TEMP/out/journal.txt" | tail -n 80
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: setup-${{ matrix.template }}
+          path: ${{ runner.temp }}/out
