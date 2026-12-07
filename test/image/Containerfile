@@ -4,7 +4,7 @@
 FROM docker.io/library/debian:trixie
 RUN apt-get update -q && DEBIAN_FRONTEND=noninteractive apt-get install -y -q --no-install-recommends \
       qemu-system-arm ipxe-qemu qemu-efi-aarch64 linux-image-arm64 initramfs-tools \
-      ca-certificates curl xz-utils fdisk e2fsprogs util-linux mount jq openssl socat \
+      ca-certificates curl xz-utils fdisk e2fsprogs util-linux mount jq openssl socat sshpass openssh-client \
     && rm -rf /var/lib/apt/lists/*
 COPY internal/board/overlay.sh /etc/initramfs-tools/scripts/init-bottom/care-overlay
 COPY internal/board/overlay-hook.sh /etc/initramfs-tools/hooks/care-overlay

@@ -47,9 +47,17 @@ export function ClockScreen({ state, onDone }: { state: SetupState; onDone: () =
     setBusy(false);
     if (!r.ok) return setError(r.message);
     if (!r.data.changed) return onDone();
-    // The box makes new certificates for the new time: connect again.
+    // The box makes new certificates for the new time and restarts its web server: reload once the
+    // new one answers (a device that does not trust the box yet cannot tell, so at most 2 minutes).
     setReconnecting(true);
-    setTimeout(() => location.reload(), 4000);
+    const until = Date.now() + 120_000;
+    const wait = async () => {
+      await new Promise((r) => setTimeout(r, 2000));
+      const st = await call<SetupState>("GET", "state");
+      if ((st.ok && !st.data.clock?.restarting) || Date.now() > until) return location.reload();
+      wait();
+    };
+    wait();
   };
 
   if (reconnecting) {

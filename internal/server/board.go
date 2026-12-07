@@ -195,7 +195,11 @@ func (s *setupAPI) postClock(w http.ResponseWriter, r *http.Request) {
 		os.Remove(paths.P(paths.CAKey))
 		pki.Ensure(host.Hostname())
 	}
-	// Caddy's intermediate and leaf certificates carry the old time: let it make new ones.
+	// Caddy's intermediate and leaf certificates carry the old time: let it make new ones. Hello
+	// waits for clock.restarting to clear before it loads the page again.
+	s.mu.Lock()
+	s.caddyRestart = true
+	s.mu.Unlock()
 	go func() {
 		time.Sleep(time.Second)
 		ctx := context.Background()
@@ -206,6 +210,10 @@ func (s *setupAPI) postClock(w http.ResponseWriter, r *http.Request) {
 		if err := stack.Systemctl(ctx, "restart", "care-caddy.service"); err != nil {
 			log.Printf("clock: restarting Caddy: %v", err)
 		}
+		time.Sleep(2 * time.Second) // Caddy listens a moment after its container starts
+		s.mu.Lock()
+		s.caddyRestart = false
+		s.mu.Unlock()
 	}()
 	saveClock()
 	writeJSON(w, http.StatusOK, map[string]any{"synced": false, "changed": true})

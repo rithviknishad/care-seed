@@ -26,7 +26,7 @@ export type SetupState = {
   /** The board: on one whose boot disk stays read-only, Care's data disk ("needed" until H2 sets it up). */
   board?: { profile: string; name: string; storage: string; disk: "" | "needed" | "ok" | "missing"; needs_disk: boolean };
   /** The box's clock: synced to network time, and what it says now. */
-  clock?: { synced: boolean; unix_ms: number };
+  clock?: { synced: boolean; unix_ms: number; restarting?: boolean };
   /** H2's work, once started. */
   storage?: StorageJob | null;
 };

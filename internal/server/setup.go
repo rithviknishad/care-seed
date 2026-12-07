@@ -70,6 +70,8 @@ type setupAPI struct {
 		done, total int
 	}
 	storage *storageJob // H2: the data disk being set up
+	// caddyRestart is set while Caddy restarts for new certificates after H0 sets the clock.
+	caddyRestart bool
 }
 
 type careUser struct {
@@ -256,7 +258,10 @@ func (s *setupAPI) getState(w http.ResponseWriter, r *http.Request) {
 	if s.storage != nil {
 		storage = s.storage.snapshot()
 	}
+	restarting := s.caddyRestart
 	s.mu.Unlock()
+	clock := clockState(r.Context())
+	clock["restarting"] = restarting
 	phase := st.Phase
 	if phase == "" {
 		phase = setup.Open
@@ -269,7 +274,7 @@ func (s *setupAPI) getState(w http.ResponseWriter, r *http.Request) {
 		"addresses": urls,
 		"assistant": st.Assistant,
 		"board":     boardState(),
-		"clock":     clockState(r.Context()),
+		"clock":     clock,
 		"storage":   storage,
 	})
 }

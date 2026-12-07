@@ -36,7 +36,7 @@ fail() {
 }
 
 # Without busybox (Debian's and Armbian's default) the initramfs has klibc's few tools and no grep,
-# sed, mv or rm: shell builtins, cat, mkdir and mount only.
+# sed, awk or rm: shell builtins, cat, mkdir, modprobe and klibc's mount only.
 has_overlay() {
 	while read -r a b; do
 		if [ "$a" = overlay ] || [ "$b" = overlay ]; then
@@ -53,7 +53,8 @@ sd=/run/care-sd
 mkdir -p "$ram" "$sd"
 mount -n -t tmpfs -o mode=0755,size=25% care-ram "$ram" || fail "cannot mount a RAM file system"
 mkdir -p "$ram/upper" "$ram/work"
-mount -n -o remount,ro "${rootmnt}" || fail "cannot make the root read-only"
+# klibc's mount wants a device even for a remount.
+mount -n -o remount,ro none "${rootmnt}" || fail "cannot make the root read-only"
 mount -n -o move "${rootmnt}" "$sd" || fail "cannot move the root"
 if ! mount -n -t overlay -o "lowerdir=$sd,upperdir=$ram/upper,workdir=$ram/work" care-root "${rootmnt}"; then
 	mount -n -o move "$sd" "${rootmnt}"
