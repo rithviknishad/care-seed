@@ -4,6 +4,11 @@ Description=Care background tasks (Celery worker)
 PartOf=care.target
 Wants=care-beat.service
 After=care-beat.service
+{{- if .DataDisk}}
+# Care's data disk (a board whose boot disk stays read-only): wait for it, and do not start without it.
+RequiresMountsFor={{.DataMounts}}
+ConditionPathIsMountPoint={{.DataDisk}}
+{{- end}}
 
 [Container]
 ContainerName=care-worker

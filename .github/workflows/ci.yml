@@ -33,7 +33,7 @@ jobs:
         with:
           version: v2.15
       - name: Check the shell scripts
-        run: shellcheck install.sh test/box/*.sh
+        run: shellcheck install.sh test/box/*.sh test/image/*.sh image/*.sh packaging/*.sh internal/board/*.sh
       - name: Build
         run: |
           for arch in amd64 arm64; do

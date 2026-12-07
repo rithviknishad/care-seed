@@ -7,11 +7,14 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
+	"github.com/rithviknishad/care-seed/internal/board"
 	"github.com/rithviknishad/care-seed/internal/config"
 	"github.com/rithviknishad/care-seed/internal/fe"
+	"github.com/rithviknishad/care-seed/internal/files"
 	"github.com/rithviknishad/care-seed/internal/host"
 	"github.com/rithviknishad/care-seed/internal/oci"
 	"github.com/rithviknishad/care-seed/internal/paths"
@@ -80,7 +83,11 @@ func (b *Box) Fetch(ctx context.Context, pins state.Pins) error {
 		}
 	}
 	if !fe.Have(pins.FE) {
-		b.logf("Downloading the Care web app (%s)", short(b.Cfg.Images.FE+"@"+pins.FE))
+		if files.Exists(filepath.Join(fe.SeedDir(pins.FE), "index.html")) {
+			b.logf("Unpacking the Care web app the image carries (%s)", short(b.Cfg.Images.FE+"@"+pins.FE))
+		} else {
+			b.logf("Downloading the Care web app (%s)", short(b.Cfg.Images.FE+"@"+pins.FE))
+		}
 		if err := fe.Fetch(ctx, b.OCI, b.Cfg.Images.FE, pins.FE); err != nil {
 			return err
 		}
@@ -123,6 +130,10 @@ func (b *Box) Apply(ctx context.Context, pins state.Pins, alsoChanged ...string)
 	restart, reloadCaddy := stack.Affected(append(changed, alsoChanged...))
 
 	if err := stack.Systemctl(ctx, "daemon-reload"); err != nil {
+		return err
+	}
+	// A read-only box keeps its unit files on the boot disk too, so a restart runs these versions.
+	if err := board.Persist(ctx, func(root string) error { return persistUnits(ctx, root, out, b.Cfg.Update.Auto) }); err != nil {
 		return err
 	}
 	if err := stack.CheckGenerated(ctx); err != nil {
@@ -169,6 +180,30 @@ func (b *Box) Apply(ctx context.Context, pins state.Pins, alsoChanged ...string)
 	}
 	b.State.Current = pins
 	return b.State.Save()
+}
+
+// persistUnits writes the unit files, their enablement and the binary under root (the boot disk of
+// a read-only box).
+func persistUnits(ctx context.Context, root string, out map[string][]byte, autoUpdate bool) error {
+	for p := range out {
+		if strings.HasPrefix(p, paths.Quadlets+"/") || strings.HasPrefix(p, paths.Units+"/") {
+			if err := board.CopyFile(root, p); err != nil {
+				return err
+			}
+		}
+	}
+	if err := board.CopyFile(root, paths.Bin); err != nil {
+		return err
+	}
+	if _, err := host.Run(ctx, "systemctl", "--root", root, "enable", "care.target", "care-seed.service", "care-backup.timer"); err != nil {
+		return err
+	}
+	verb := "disable"
+	if autoUpdate {
+		verb = "enable"
+	}
+	_, err := host.Run(ctx, "systemctl", "--root", root, verb, "care-update.timer")
+	return err
 }
 
 // WriteRuntimeEnv writes the web app's runtime-env.js into the bundle with digest: CARE Seed's

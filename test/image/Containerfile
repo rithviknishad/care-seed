@@ -1,0 +1,14 @@
+# Boots CARE Seed board images in QEMU (qemu.sh): Debian's generic arm64 kernel with an initramfs
+# made by Debian trixie's initramfs-tools (klibc, no busybox: as on Armbian trixie), which carries
+# CARE Seed's read-only-root script.
+FROM docker.io/library/debian:trixie
+RUN apt-get update -q && DEBIAN_FRONTEND=noninteractive apt-get install -y -q --no-install-recommends \
+      qemu-system-arm ipxe-qemu qemu-efi-aarch64 linux-image-arm64 initramfs-tools \
+      ca-certificates curl xz-utils fdisk e2fsprogs util-linux mount jq openssl socat \
+    && rm -rf /var/lib/apt/lists/*
+COPY internal/board/overlay.sh /etc/initramfs-tools/scripts/init-bottom/care-overlay
+COPY internal/board/overlay-hook.sh /etc/initramfs-tools/hooks/care-overlay
+RUN chmod 0755 /etc/initramfs-tools/scripts/init-bottom/care-overlay /etc/initramfs-tools/hooks/care-overlay \
+    && kver="$(ls /lib/modules)" && echo "MODULES=most" > /etc/initramfs-tools/conf.d/qemu \
+    && mkinitramfs -o /boot/initrd.qemu "$kver" && ln -s "/boot/vmlinuz-$kver" /boot/vmlinuz.qemu \
+    && ! lsinitramfs /boot/initrd.qemu | grep -q 'bin/busybox$'

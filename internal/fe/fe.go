@@ -34,11 +34,59 @@ func Have(digest string) bool {
 	return files.Exists(filepath.Join(Dir(digest), "index.html"))
 }
 
-// Fetch downloads and unpacks the bundle ref@digest, unless it is already there.
+// SeedDir is where an image keeps the bundle it was built with (read-only on the box).
+func SeedDir(digest string) string {
+	return filepath.Join(paths.P(paths.SeedFE), strings.TrimPrefix(digest, "sha256:"))
+}
+
+// Fetch puts the bundle ref@digest in place, unless it is already there: from the image's copy when
+// it has this one (no network needed), else downloaded and unpacked.
 func Fetch(ctx context.Context, c *oci.Client, ref, digest string) error {
 	if Have(digest) {
 		return nil
 	}
+	if seed := SeedDir(digest); files.Exists(filepath.Join(seed, "index.html")) {
+		return copyBundle(seed, Dir(digest))
+	}
+	return fetchInto(ctx, c, ref, digest, Dir(digest))
+}
+
+// FetchSeed downloads the bundle into an image ("care up --image").
+func FetchSeed(ctx context.Context, c *oci.Client, ref, digest string) error {
+	return fetchInto(ctx, c, ref, digest, SeedDir(digest))
+}
+
+// copyBundle copies an unpacked bundle (regular files and directories only).
+func copyBundle(from, to string) error {
+	tmp := to + ".partial"
+	os.RemoveAll(tmp)
+	err := filepath.WalkDir(from, func(p string, d os.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		rel, _ := filepath.Rel(from, p)
+		dst := filepath.Join(tmp, rel)
+		if d.IsDir() {
+			return os.MkdirAll(dst, 0o755)
+		}
+		if !d.Type().IsRegular() {
+			return nil
+		}
+		data, err := os.ReadFile(p)
+		if err != nil {
+			return err
+		}
+		return os.WriteFile(dst, data, 0o644)
+	})
+	if err != nil {
+		os.RemoveAll(tmp)
+		return err
+	}
+	os.RemoveAll(to)
+	return os.Rename(tmp, to)
+}
+
+func fetchInto(ctx context.Context, c *oci.Client, ref, digest, final string) error {
 	r, err := oci.Parse(ref)
 	if err != nil {
 		return err
@@ -65,7 +113,6 @@ func Fetch(ctx context.Context, c *oci.Client, ref, digest string) error {
 	}
 	defer body.Close()
 
-	final := Dir(digest)
 	tmp := final + ".partial"
 	os.RemoveAll(tmp)
 	if err := os.MkdirAll(tmp, 0o755); err != nil {

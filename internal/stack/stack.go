@@ -17,6 +17,7 @@ import (
 	"strings"
 	"text/template"
 
+	"github.com/rithviknishad/care-seed/internal/board"
 	"github.com/rithviknishad/care-seed/internal/config"
 	"github.com/rithviknishad/care-seed/internal/files"
 	"github.com/rithviknishad/care-seed/internal/host"
@@ -63,6 +64,11 @@ type Model struct {
 	CareEnv     []EnvVar
 
 	BackupAt, UpdateAt string
+
+	// DataDisk is the data disk's mount point on a board whose boot disk stays read-only, else "":
+	// Care's containers wait for it, and those that keep data do not start without it.
+	DataDisk   string
+	DataMounts string // DataDisk and the paths bind-mounted from it, for RequiresMountsFor=
 }
 
 // Sizing follows the measured numbers of plans/01 §8: 2 GB boards get 2 gunicorn workers and
@@ -131,6 +137,9 @@ func NewModel(cfg config.Config, pins state.Pins, memMB int) Model {
 	sz := SizeFor(memMB)
 	m.PGBuffersMB, m.Mem = sz.PGBuffersMB, sz.Mem
 	m.BackupAt, m.UpdateAt = cfg.Backup.At, cfg.Update.At
+	if m.DataDisk = board.Load().DataDisk(); m.DataDisk != "" {
+		m.DataMounts = strings.Join(board.MountPaths(), " ")
+	}
 
 	origins := []string{"https://*.local", "https://localhost"}
 	for _, n := range append([]string{m.Name}, cfg.Names...) {

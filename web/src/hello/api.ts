@@ -23,7 +23,16 @@ export type SetupState = {
   care: { ready: boolean };
   addresses: string[];
   assistant: string;
+  /** The board: on one whose boot disk stays read-only, Care's data disk ("needed" until H2 sets it up). */
+  board?: { profile: string; name: string; storage: string; disk: "" | "needed" | "ok" | "missing"; needs_disk: boolean };
+  /** The box's clock: synced to network time, and what it says now. */
+  clock?: { synced: boolean; unix_ms: number };
+  /** H2's work, once started. */
+  storage?: StorageJob | null;
 };
+
+export type Disk = { id: string; size_bytes: number; model: string; transport: string; has_partitions: boolean; small: boolean };
+export type StorageJob = { disk: string; steps: Step[]; error?: string };
 
 export type Template = {
   id: string;

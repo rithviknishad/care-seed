@@ -163,11 +163,13 @@ func Has(name string) bool {
 
 // PodmanVersion returns podman's version as [major, minor], or nil if podman is missing.
 func PodmanVersion(ctx context.Context) []int {
-	out, err := Run(ctx, "podman", "version", "--format", "{{.Client.Version}}")
-	if err != nil {
+	// "podman version 5.4.2": --version needs no runtime (it also works in an image's chroot).
+	out, err := Run(ctx, "podman", "--version")
+	f := strings.Fields(out)
+	if err != nil || len(f) == 0 {
 		return nil
 	}
-	parts := strings.SplitN(strings.TrimSpace(out), ".", 3)
+	parts := strings.SplitN(f[len(f)-1], ".", 3)
 	if len(parts) < 2 {
 		return nil
 	}
@@ -193,9 +195,10 @@ var packages = map[string][]string{
 	"fedora": {"podman", "netavark", "aardvark-dns", "catatonit", "nftables", "iptables", "avahi", "nss-mdns", "rsync", "ca-certificates"},
 }
 
-// InstallPackages installs what CARE Seed needs with the distro's package manager.
-func InstallPackages(ctx context.Context, o OS) error {
+// InstallPackages installs what CARE Seed needs with the distro's package manager, and extra.
+func InstallPackages(ctx context.Context, o OS, extra ...string) error {
 	pk, ok := packages[o.Family()]
+	pk = append(append([]string{}, pk...), extra...)
 	if !ok {
 		return fmt.Errorf("%s is not supported yet: install podman 4.9 or newer, avahi-daemon and rsync, then run care up again", o.Pretty)
 	}

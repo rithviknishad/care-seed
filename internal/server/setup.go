@@ -17,6 +17,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/rithviknishad/care-seed/internal/board"
 	"github.com/rithviknishad/care-seed/internal/box"
 	"github.com/rithviknishad/care-seed/internal/config"
 	"github.com/rithviknishad/care-seed/internal/fe"
@@ -68,6 +69,7 @@ type setupAPI struct {
 		at          time.Time
 		done, total int
 	}
+	storage *storageJob // H2: the data disk being set up
 }
 
 type careUser struct {
@@ -86,6 +88,9 @@ func newSetupAPI() *setupAPI { return &setupAPI{authCache: map[[32]byte]cachedUs
 func (s *setupAPI) routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /_seed/setup/state", s.getState)
 	mux.HandleFunc("POST /_seed/setup/claim", s.postClaim)
+	mux.HandleFunc("POST /_seed/setup/clock", s.claimed(s.postClock))
+	mux.HandleFunc("GET /_seed/setup/disks", s.claimed(s.getDisks))
+	mux.HandleFunc("POST /_seed/setup/storage", s.claimed(s.postStorage))
 	mux.HandleFunc("GET /_seed/setup/templates", s.claimed(s.getTemplates))
 	mux.HandleFunc("GET /_seed/setup/regions", s.claimed(s.getRegions))
 	mux.HandleFunc("GET /_seed/setup/answers", s.claimed(s.getAnswers))
@@ -247,6 +252,10 @@ func (s *setupAPI) getState(w http.ResponseWriter, r *http.Request) {
 	}
 	s.mu.Lock()
 	claimed, you := !s.lapsed(), s.holds(r)
+	var storage map[string]any
+	if s.storage != nil {
+		storage = s.storage.snapshot()
+	}
 	s.mu.Unlock()
 	phase := st.Phase
 	if phase == "" {
@@ -259,6 +268,9 @@ func (s *setupAPI) getState(w http.ResponseWriter, r *http.Request) {
 		"care":      map[string]any{"ready": stack.CareReady(r.Context())},
 		"addresses": urls,
 		"assistant": st.Assistant,
+		"board":     boardState(),
+		"clock":     clockState(r.Context()),
+		"storage":   storage,
 	})
 }
 
@@ -362,6 +374,10 @@ func setErrorReports(on bool) error {
 }
 
 func (s *setupAPI) postApply(w http.ResponseWriter, r *http.Request) {
+	if board.Load().DiskState() == board.DiskNeeded {
+		fail(w, http.StatusConflict, "needs_disk", "Choose the disk for Care's data first.")
+		return
+	}
 	var body struct {
 		Password string `json:"password"`
 	}

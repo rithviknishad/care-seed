@@ -5,7 +5,9 @@
 //   NODE_PATH=/tmp/pw/node_modules node test/box/welcome.cjs [https://localhost:8443] [shots-dir]
 //
 // TEMPLATE=pharmacy walks the pharmacy solution. REPORTS=off answers "Don't send" on H7. PHONE=1 uses a
-// phone-sized touch screen.
+// phone-sized touch screen. H0 (the clock) and H2 (the data disk, which erases the box's first USB disk
+// and restarts the box) are walked when the box shows them. READY_MIN (default 15) bounds the wait for
+// Care after H8, RESTART_MIN (default 15) the restart after H2.
 const { chromium } = require("playwright");
 const fs = require("node:fs");
 
@@ -15,6 +17,8 @@ const template = process.env.TEMPLATE || "clinic";
 const reportsOff = process.env.REPORTS === "off";
 const label = template === "pharmacy" ? "Pharmacy" : "Clinic";
 const facility = `Sunrise ${label}`;
+// How long Care may take to get ready after H8 (the first migrate; slow under emulation): READY_MIN.
+const ready = Number(process.env.READY_MIN || 15) * 60_000;
 
 let n = 0;
 let current; // the page in use, for a screenshot if the walk fails
@@ -43,13 +47,42 @@ async function main() {
   step("Care's front door sends a new box to Hello");
   await page.goto(base + "/");
   await page.waitForURL("**/_seed/hello/");
-  await page.getByRole("heading", { name: "Choose your language" }).waitFor();
+  const h1 = page.getByRole("heading", { name: "Choose your language" });
+  const h0 = page.getByRole("heading", { name: /^Is it / });
+  await Promise.race([h1.waitFor(), h0.waitFor()]);
+  if (await h0.isVisible()) {
+    step("H0: the box's clock is wrong; use this computer's time");
+    await shot(page, "h0-clock");
+    await cont("Yes, use this time");
+    // The box makes new certificates for the new time, and Hello reloads.
+    await h1.waitFor({ timeout: 120_000 });
+  }
   await shot(page, "h1-language");
   await page.getByText("English", { exact: true }).click();
   await cont();
 
+  // Boards whose boot disk stays read-only ask for Care's data disk (H2), and restart with it.
+  const h2 = page.getByRole("heading", { name: "Where should Care keep its data?" });
+  const h3 = page.getByRole("heading", { name: "What is this box for?" });
+  await Promise.race([h2.waitFor(), h3.waitFor()]);
+  if (await h2.isVisible()) {
+    step("H2: the data disk (erase, then the box restarts)");
+    await page.locator("label.choice").first().waitFor();
+    await shot(page, "h2-disk");
+    await cont("Erase and continue");
+    await page.getByText("Tick the box to confirm").waitFor();
+    await page.getByRole("checkbox").check();
+    await cont("Erase and continue");
+    await page.getByRole("heading", { name: /^(Preparing|Restarting)/ }).waitFor();
+    await shot(page, "h2-preparing");
+    await page.getByRole("heading", { name: "Restarting the box…" }).waitFor({ timeout: 300_000 });
+    await shot(page, "h2-restarting");
+    await h3.waitFor({ timeout: Number(process.env.RESTART_MIN || 15) * 60_000 });
+    step("H2: the box is back, with its data disk");
+  }
+
   step("H3: what this box is for");
-  await page.getByRole("heading", { name: "What is this box for?" }).waitFor();
+  await h3.waitFor();
   await page.locator(`label.choice:has(.choice-title:text-is("${label}"))`).click();
   await shot(page, "h3-solution");
   await cont();
@@ -102,8 +135,8 @@ async function main() {
   // If the setup fails, H9 says why (with the script's details): stop there, with that.
   const failed = page.locator(".alert[role=alert]");
   await Promise.race([
-    page.waitForURL("**/admin/seed/welcome", { timeout: 900_000 }),
-    failed.waitFor({ timeout: 900_000 }).then(async () => {
+    page.waitForURL("**/admin/seed/welcome", { timeout: ready }),
+    failed.waitFor({ timeout: ready }).then(async () => {
       const why = await failed.locator(".alert-t, .alert-d, pre").allTextContents();
       throw new Error(`Hello could not set up ${facility}:\n  ${why.join("\n  ")}`);
     }),

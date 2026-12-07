@@ -16,6 +16,11 @@ That address serves the latest release's `install.sh` (the same as
 `https://github.com/rithviknishad/care-seed/releases/latest/download/install.sh`). The script asks for sudo, checks the
 download's SHA-256 and runs `care up`, which installs podman, starts Care and prints its address.
 
+Or flash a board image (Raspberry Pi 4 and 5, Radxa ZERO 3E) from the
+[latest release](https://github.com/rithviknishad/care-seed/releases/latest) and start the box: see
+[docs/boards.md](docs/boards.md). Or install the release's `.deb`: `sudo apt install ./care-seed_<version>_<arch>.deb`,
+then `sudo care up`.
+
 Then open that address on a phone or computer on the same network. Care's welcome asks a few questions (language, what
 the box is for, the clinic's name and place, and your account), shows how to make your devices trust the box, sets
 the clinic up, and signs you in to Care. There, the Setup Assistant adds your team and prints their sign-in cards. The
@@ -34,8 +39,10 @@ first person to finish the welcome becomes Care's administrator.
 | `care up` | Repairs the box and applies changes to `/etc/care/config.yaml` |
 | `sudo care setup reset` | Lets another phone or computer take over the welcome (before the first account exists) |
 | `sudo care down` | Stops Care; `care up` starts it again |
+| `sudo care os [command]` | On a board whose SD card stays read-only: change the OS itself (a shell, or e.g. `apt upgrade`) |
 
-More: [docs/install.md](docs/install.md), [docs/operate.md](docs/operate.md), [docs/configure.md](docs/configure.md).
+More: [docs/install.md](docs/install.md), [docs/boards.md](docs/boards.md), [docs/operate.md](docs/operate.md),
+[docs/configure.md](docs/configure.md).
 
 ## How it works
 
@@ -55,6 +62,8 @@ Plan and decisions: [plans/10-slim-down.md](plans/10-slim-down.md). Onboarding i
 ```bash
 go test ./...
 test/box/run.sh          # a full install in a throwaway systemd container (Docker, privileged)
+image/build.sh rpi       # a board image (boards/<board>.conf), on an arm64 machine with Docker
+test/image/run.sh image/out/care-seed-dev-rpi.img.xz   # boot it in QEMU
 ```
 
 CARE Seed is an independent project, not an official part of the Open Healthcare Network.

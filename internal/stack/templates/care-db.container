@@ -2,6 +2,11 @@
 [Unit]
 Description=Care database (PostgreSQL)
 PartOf=care.target
+{{- if .DataDisk}}
+# Care's data disk (a board whose boot disk stays read-only): wait for it, and do not start without it.
+RequiresMountsFor={{.DataMounts}}
+ConditionPathIsMountPoint={{.DataDisk}}
+{{- end}}
 
 [Container]
 ContainerName=care-db

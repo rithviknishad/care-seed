@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/rithviknishad/care-seed/internal/backup"
+	"github.com/rithviknishad/care-seed/internal/board"
 	"github.com/rithviknishad/care-seed/internal/box"
 	"github.com/rithviknishad/care-seed/internal/buildinfo"
 	"github.com/rithviknishad/care-seed/internal/config"
@@ -34,7 +35,8 @@ const usage = `care: CARE Seed puts Care on a small Linux box.
 
 Usage: sudo care <command> [flags]
 
-  up             Set up Care on this machine and start it, or repair it (safe to run again)
+  up             Set up Care on this machine and start it, or repair it (safe to run again);
+                 --image prepares a board image instead (the image builder runs it in a chroot)
   down           Stop Care (keeps everything; "care up" starts it again)
   status         What runs, and the versions
   logs [part]    Logs of Care's parts (api, worker, beat, db, redis, s3, caddy, seed); -f follows
@@ -47,6 +49,8 @@ Usage: sudo care <command> [flags]
   manage <args>  Run a Care management command, e.g. "care manage createsuperuser"
   setup reset    Let another device take over the welcome flow (Hello)
   uninstall      Stop Care and remove CARE Seed's units (keeps the data; --purge removes it)
+  os [command]   On a box whose boot disk stays read-only: run a command (a shell by default)
+                 that changes the boot disk itself, e.g. "care os apt upgrade"
   serve          Run the agent (systemd does this)
   version        Print the version
 `
@@ -89,6 +93,8 @@ func main() {
 		err = setupCmd(ctx, args)
 	case "uninstall":
 		err = uninstall(ctx, args)
+	case "os":
+		err = osShell(ctx, args)
 	case "render":
 		err = render(args)
 	case "wait-healthy":
@@ -129,12 +135,25 @@ func up(ctx context.Context, args []string) error {
 	fs := flag.NewFlagSet("up", flag.ExitOnError)
 	skip := fs.Bool("skip-packages", false, "do not install packages (podman must be there)")
 	noWait := fs.Bool("no-wait", false, "do not wait for Care to be ready")
+	image := fs.Bool("image", false, "prepare a board image (inside its root) instead of this machine; starts nothing")
 	parse(fs, args)
 	b, err := load()
 	if err != nil {
 		return err
 	}
+	if *image {
+		return b.PrepareImage(ctx)
+	}
 	return b.Install(ctx, box.InstallOptions{SkipPackages: *skip, NoWait: *noWait})
+}
+
+// osShell runs a command in the boot disk's own root, on a box whose root is a RAM overlay.
+func osShell(ctx context.Context, args []string) error {
+	if err := needRoot(); err != nil {
+		return err
+	}
+	say("Changes made here are kept on the boot disk and show after a restart (sudo reboot).")
+	return board.Shell(ctx, args)
 }
 
 func down(ctx context.Context) error {

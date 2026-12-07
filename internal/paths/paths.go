@@ -48,4 +48,15 @@ const (
 
 	Quadlets = "/etc/containers/systemd"
 	Units    = "/etc/systemd/system"
+
+	// What a CARE Seed image carries ("care up --image"). The box only reads it.
+	ImageDir   = "/usr/lib/care"
+	BoardFile  = ImageDir + "/board.conf" // the board profile (boards/<board>.conf)
+	ImageSeed  = ImageDir + "/image.json" // the versions the image was built with
+	SeedFE     = ImageDir + "/fe"         // the web app the image was built with: <digest>/
+	ImageStore = ImageDir + "/images"     // ro-root boards: the pre-pulled images, a read-only podman store
+
+	// Boards whose boot disk stays read-only (storage profile ro-root): the boot disk's own root,
+	// mounted read-only under the RAM overlay that / is.
+	SDRoot = "/run/care-sd"
 )

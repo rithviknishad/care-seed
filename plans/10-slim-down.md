@@ -203,15 +203,17 @@ download → grow → loop mount → chroot → `care up --image` → pre-pull i
 | `radxa-zero3` (ZERO 3E, 2 GB or more) | Armbian trixie minimal | `ro-root`: SD read-only, data on a USB SSD | The USB 3.0 port supplies at most 500 mA: use a self-powered SSD enclosure or hub. 1 GB boards are too small for Care. |
 | `generic` (x86-64, other arm64) | none | `rw` | `install.sh` on a Debian or Ubuntu install |
 
-`ro-root` design (to prove in a phase 3 spike):
+`ro-root` design (proved in the phase 3 spike; as built in §12c):
 
-- The root file system on the SD is read-only, with a RAM overlay for the OS's own writes (`overlayroot` or
-  systemd mounts; check which works on Armbian trixie).
+- The root file system on the SD is read-only, with a RAM overlay for the OS's own writes. Built with a small
+  initramfs script of our own (§12c: `overlayroot` is in Debian trixie but needs cryptsetup and busybox;
+  `systemd.volatile=overlay` needs a systemd initramfs, which Armbian does not use).
 - The image carries the pre-pulled images in a read-only podman `additionalimagestores` on the SD. Writable container
   storage, `/var/lib/care`, `/etc/care`, and the journal live on the SSD.
-- At first boot without an SSD, the setup flow asks for one (§5, screen 6). The SSD is mounted by UUID with a
-  `.mount` unit that the Care units require.
-- OS updates: remount read-write, `apt upgrade`, back to read-only, inside `care update --os`.
+- At first boot without an SSD, the setup flow asks for one (plan 11 H2). The SSD is mounted by UUID with a
+  `.mount` unit that the Care units require. The root turns read-only from the restart that follows.
+- OS changes: `care os [command]` runs a shell or a command (`apt upgrade`) on the SD's own root, writable while it
+  runs (instead of `care update --os`).
 
 ## 11. What goes, and what replaces it
 
@@ -245,7 +247,7 @@ and bucket-policy quirks, the Caddy routes, the measured memory caps, the onboar
 |---|---|---|
 | 1. Core | `care` binary (`install`, `status`, `update`, `backup`, `restore`), quadlets, Caddy, FE bundle, `install.sh`, release workflow. Old trees deleted on the branch. | `curl … \| sh` on a fresh Pi OS trixie (lumine) and on Ubuntu 24.04 amd64 gives a working Care at `https://<host>.local` in one command; `care update` and a backup/restore round trip work. |
 | 2. Welcome | setup script + `clinic` and `pharmacy` templates, the welcome flow, the box page, the nightly setup CI job | A person who never saw Care sets up a clinic on lumine in under 10 minutes (stopwatch), ends signed in, staff can sign in from a phone. Built and tested in the test box, and set up every night against upstream (§12b); lumine is still to do. |
-| 3. Boards | image customizer, `rpi` and `radxa-zero3` profiles, `ro-root` spike and implementation, `.deb` | Both images boot to the welcome flow offline; the Radxa root stays read-only after a week of use (`findmnt /`), the SSD holds all writes. |
+| 3. Boards | image customizer, `rpi` and `radxa-zero3` profiles, `ro-root` spike and implementation, `.deb` | Both images boot to the welcome flow offline; the Radxa root stays read-only after a week of use (`findmnt /`), the SSD holds all writes. Built and checked in QEMU (§12c); the boards are still to do. |
 | 4. Options | public names with real certificates, off-site backup, auto-update, remote access | each optional and off by default |
 
 Phase 4 note on public names: the Worker in `services/dns` already gives a name and DNS-01 challenges. To keep the
@@ -372,6 +374,59 @@ commit (turn it back on in the Actions tab).
 
 Not done: the stopwatch test on lumine with a person who never saw Care (needs the owner, D8), translations of Hello
 and the plug (R10), and the clock and disk screens (H0, H2: phase 3).
+
+## 12c. Phase 3 as built (2026-12-07, branch `care-seed-boards`)
+
+Board profiles, one image builder, the `ro-root` storage profile, Hello's H0 (clock) and H2 (data disk), `care os`,
+and a `.deb`. User guide: [docs/boards.md](../docs/boards.md).
+
+| Piece | Where |
+|---|---|
+| Board profiles: base image URL and SHA-256, architecture, partitions, storage profile, board quirks | `boards/rpi.conf` (Raspberry Pi OS Lite trixie arm64 2026-12-05, `rw`), `boards/radxa-zero3.conf` (Armbian 26.11.3 trixie minimal, mainline 6.18 kernel, `ro-root`) |
+| The builder: download (cached) → SHA-256 → grow 6 GB → loop mount → chroot `care up --image` → shrink (`resize2fs -M` + 256 MB) → xz; a `.json` manifest (base, versions by digest, sizes, SHA-256 of the unpacked image) and, for `rpi`, Imager's `os_list.json` | `image/builder.sh`; `image/build.sh` runs it in a privileged Debian container (an Apple-silicon Mac or arm64 Linux) |
+| `care up --image`: inside the image's chroot, installs the packages, pins the newest versions, downloads the web app to `/usr/lib/care/fe/`, pulls the images (into podman's store on `rw` boards, into the read-only store `/usr/lib/care/images` on `ro-root` boards), writes `/usr/lib/care/image.json`, enables `care-firstboot.service`; on `ro-root` boards also `storage.conf` and the initramfs script. No secrets, keys or settings. | `internal/box/image.go` |
+| First start: `care-firstboot.service` runs `care up --no-wait` once (until `/var/lib/care/state.json` exists), after cloud-init (Imager's host name, user, Wi-Fi). `care up` takes the image's pins and web app, so it needs no network. | `internal/box/care-firstboot.service`, `install.go`, `fe.Fetch` |
+| `ro-root`: Hello's data disk, the mount units, the read-only root, `care os` | `internal/board/` |
+| H0 and H2: `POST /clock`, `GET /disks`, `POST /storage`; `/state` has `board`, `clock`, `storage` | `internal/server/board.go`, `web/src/hello/Board.tsx` |
+| CI: both images on an arm64 runner for each release (attached with `os_list.json`) and for pull requests that change them | `.github/workflows/image.yml`, called by `release.yml` |
+| `.deb` (`dpkg-deb`; the binary at `/usr/local/bin/care`, `Depends: podman (>= 4.9)` and the rest of `care up`'s packages) | `packaging/deb.sh`, `release.yml` |
+| QEMU check of an image: Debian's generic arm64 kernel with an initramfs of Debian trixie's initramfs-tools (klibc, no busybox, as on Armbian) and CARE Seed's script, guest without network, an empty USB disk on request | `test/image/` |
+
+### The `ro-root` spike: what works on Armbian trixie
+
+| Question | Finding |
+|---|---|
+| `overlayroot`? | It is packaged in Debian trixie itself (`overlayroot 0.18.debian14`, from cloud-initramfs-tools, Debian Cloud), so it installs on Armbian trixie. It depends on `cryptsetup`, its hook asks the initramfs for busybox (Armbian's has none), and its script is 26 kB with crypt and device modes. Not used. |
+| systemd mounts? | `systemd.volatile=overlay` runs in a systemd initramfs (dracut); Armbian uses initramfs-tools, so it does nothing. `systemd.volatile=state` (only `/var` in RAM) leaves `/etc` read-only: host name, passwords and network changes fail. Not used. |
+| What we use | Our own initramfs-tools script, `care-overlay` (init-bottom, about 60 lines): it mounts the SD's root read-only at `/run/care-sd`, a tmpfs (25 % of RAM) at `/run/care-ram`, and the overlay as `/`, and comments out fstab's root line in RAM. It uses only shell builtins, `cat`, `mkdir`, `mount` and `modprobe`: Armbian's initramfs has klibc's tools and no `grep`, `sed`, `awk` or `rm`. A first version that called `grep` fell back to a writable root in QEMU, which is how this was found. |
+| When the root turns read-only | Once the box has its data disk: the script acts only when `/etc/systemd/system/var-lib-care.mount` exists, and `care.rw` on the kernel command line skips it. Before H2 the SD is writable, so the OS's own first start (resize, SSH keys, machine-id, Armbian's first login) is kept. |
+| Pre-pulled images in a read-only store | Work. `/usr/lib/care/images` (1.1 GB) is an `additionalimagestores` of podman 5.4; `podman images` lists them read-only; containers start from them with their writable layers on the SSD. Through the RAM overlay the store's layers are an overlay below an overlay (depth 2), which the kernel allows. |
+| The SSD | One GPT partition, ext4, label `care-data`, mounted by UUID at `/var/lib/care` (`var-lib-care.mount`, `nofail`). `/etc/care`, `/var/lib/containers/storage` and `/var/log/journal` are directories on it, bind-mounted (`etc-care.mount`, …). Care's data units have `RequiresMountsFor=` and `ConditionPathIsMountPoint=/var/lib/care` (before H2 they do not start); Caddy and the agent only `RequiresMountsFor=` (they run before H2 to serve Hello). |
+| H2 | Lists whole disks with nothing mounted (never the SD), 4 GB or more, largest first; erase → `sfdisk` → `mkfs.ext4` → copy `/var/lib/care` and `/etc/care` onto the disk → mount units → stop Care → delete the SD's copies (the root key and secrets must not stay on the card) → restart. |
+| Unit files after H2 | `care up`, `care update`, restores and rollbacks write the quadlets (new pins) and the binary to the SD too: `board.Persist` remounts `/run/care-sd` read-write for a moment. Everything else Care writes is on the SSD. |
+| OS changes | `sudo care os` (a shell) or `sudo care os apt upgrade` chroots into `/run/care-sd`, remounted read-write while it runs; changes show after a restart. |
+| The clock | The Radxa ZERO 3E has no battery clock, and fake-hwclock's and timesyncd's files are in RAM: the agent keeps the last time it saw in `/var/lib/care/clock` and moves the clock forward to it at start when NTP has not set it. |
+| RAM | Armbian's `armbian-ramlog`, `rsyslog` and apt's daily timers are disabled in the image (`DISABLE_UNITS`): they would only fill the RAM root. |
+
+### Phase 3 test results (2026-12-07, QEMU arm64 `virt` on Docker Desktop, Apple silicon, TCG; Care `c56557c`, care_fe `develop` `sha256:8a2f15af…`)
+
+RESULTS_TABLE
+
+What QEMU cannot check, and needs the boards: the vendors' boot chains and kernels (Pi 4 and Pi 5 firmware, Armbian's
+u-boot and its 6.18 rockchip64 kernel with the `uInitrd` the builder regenerated), the Pi's `resize` at first start,
+Wi-Fi, the Radxa's USB 3.0 port with a self-powered SSD, real SD and SSD speeds, first-migrate time on a Pi 5 and an
+RK3566, and a week of use (`findmnt /` still an overlay, the SD unchanged).
+
+Open:
+
+- **Armbian's default `root` password.** Armbian's image lets anyone on the network sign in over SSH as `root` with
+  the password `1234` until someone does Armbian's first login; on a read-only root, a password set at that login is
+  gone at the next restart unless it is set with `sudo care os passwd`. Options: keep Armbian's behaviour and say so
+  (now), or turn off root's password login over SSH in the image (`PermitRootLogin prohibit-password`), which leaves
+  only the console for the first login. The owner decides.
+- A data disk that dies: Care does not start without it; setting up a new one (H2 again) needs the old mount unit
+  removed with `sudo care os`. Restoring a backup to a new disk is not built.
+- `care update --os` (plan §10) became `care os apt upgrade`.
 
 ## 13. Decisions taken (override any)
 

@@ -1,0 +1,5 @@
+# The CARE Seed image builder's tools (image/build.sh runs image/builder.sh in it).
+FROM docker.io/library/debian:trixie
+RUN apt-get update -q && DEBIAN_FRONTEND=noninteractive apt-get install -y -q --no-install-recommends \
+      ca-certificates curl xz-utils fdisk e2fsprogs util-linux mount jq \
+    && rm -rf /var/lib/apt/lists/*

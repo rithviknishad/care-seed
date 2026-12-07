@@ -5,6 +5,11 @@ Description=Care scheduler and database migrations
 PartOf=care.target
 Wants=care-db.service care-redis.service
 After=care-db.service care-redis.service
+{{- if .DataDisk}}
+# Care's data disk (a board whose boot disk stays read-only): wait for it, and do not start without it.
+RequiresMountsFor={{.DataMounts}}
+ConditionPathIsMountPoint={{.DataDisk}}
+{{- end}}
 
 [Container]
 ContainerName=care-beat
