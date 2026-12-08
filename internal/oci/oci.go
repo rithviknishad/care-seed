@@ -11,6 +11,7 @@ import (
 	"io"
 	"net/http"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -219,15 +220,27 @@ func (v *verifier) Read(p []byte) (int, error) {
 	return n, err
 }
 
-// do sends a request, logging in once on a 401 and retrying network errors, 429 and 5xx
-// answers a few times: clinic networks and registries both have bad minutes.
+// Waits between tries of a request. Network errors and 5xx answers get a few short waits:
+// clinic networks and registries both have bad minutes. 429 Too Many Requests (Docker Hub's
+// limit on anonymous pulls) and 503 Service Unavailable mean the registry wants us to slow
+// down: we wait as long as its Retry-After says, or else 5 s, 15 s, 45 s and 45 s again, and
+// give up once the next wait would take us past busyFor.
+var (
+	shortWaits = []time.Duration{2 * time.Second, 4 * time.Second, 8 * time.Second}
+	busyWaits  = []time.Duration{5 * time.Second, 15 * time.Second, 45 * time.Second}
+	busyFor    = 2 * time.Minute
+)
+
+// do sends a request, logging in once on a 401 and trying again after network errors, 429
+// and 5xx answers (see the waits above).
 func (c *Client) do(ctx context.Context, r Ref, method, url, accept string) (*http.Response, error) {
+	giveUp := time.Now().Add(busyFor)
 	var resp *http.Response
 	var err error
-	for try, wait := 0, 2*time.Second; try < 4; try, wait = try+1, wait*2 {
+	for try := 0; ; try++ {
 		resp, err = c.once(ctx, r, method, url, accept)
-		retry := err != nil || resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode >= 500
-		if !retry || ctx.Err() != nil {
+		wait, again := retryWait(try, resp, err)
+		if !again || ctx.Err() != nil || time.Now().Add(wait).After(giveUp) {
 			break
 		}
 		if resp != nil {
@@ -247,6 +260,33 @@ func (c *Client) do(ctx context.Context, r Ref, method, url, accept string) (*ht
 		return nil, fmt.Errorf("%s: %s answered %s", r.String(), r.host(), resp.Status)
 	}
 	return resp, nil
+}
+
+// retryWait says whether a request is worth trying again after this answer, and how long to
+// wait first.
+func retryWait(try int, resp *http.Response, err error) (time.Duration, bool) {
+	if err == nil && (resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode == http.StatusServiceUnavailable) {
+		if d, ok := retryAfter(resp.Header.Get("Retry-After")); ok {
+			return d, true
+		}
+		return busyWaits[min(try, len(busyWaits)-1)], true
+	}
+	if (err != nil || resp.StatusCode >= 500) && try < len(shortWaits) {
+		return shortWaits[try], true
+	}
+	return 0, false
+}
+
+// retryAfter reads a Retry-After header, which gives either seconds or a date. It waits at
+// least a second, so that "Retry-After: 0" does not make us ask again and again at once.
+func retryAfter(h string) (time.Duration, bool) {
+	if s, err := strconv.Atoi(strings.TrimSpace(h)); err == nil && s >= 0 {
+		return max(time.Duration(s)*time.Second, time.Second), true
+	}
+	if t, err := http.ParseTime(h); err == nil {
+		return max(time.Until(t), time.Second), true
+	}
+	return 0, false
 }
 
 func (c *Client) once(ctx context.Context, r Ref, method, url, accept string) (*http.Response, error) {
