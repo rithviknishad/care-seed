@@ -931,7 +931,7 @@ function AccountScreen({
               )}
             </Field>
             {imageBox && (
-              <>
+              <div style={{ display: "grid", gap: 16, marginTop: 16 }}>
                 <div className="field">
                   <label className="check check--plain">
                     <input
@@ -969,7 +969,7 @@ function AccountScreen({
                     />
                   )}
                 </Field>
-              </>
+              </div>
             )}
           </div>
         </details>

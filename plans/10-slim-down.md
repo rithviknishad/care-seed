@@ -431,6 +431,7 @@ access, emulated (no KVM in Docker Desktop): a few minutes to Hello, about an ho
 | Restart after setup: Hello stays closed, Care comes back with its data, `care doctor` all green but the clock (no network) | — | pass; **0 KB written to the SD** in that start, RAM root 200 KB |
 | On the read-only box, `care up` after a settings change (the backup time) and with a new binary: the timer and the binary reach the SD, which is read-only again afterwards | — | pass, after a fix: replacing a file by rename left the overlay holding a deleted file, and the kernel refused `remount,ro` ("busy"); files are now rewritten in place, and the remount retries after dropping cached dentries |
 | `sudo care os <command>`: writes to the SD itself; read-only again afterwards | — | pass |
+| SSH (2026-12-08): `root` with Armbian's `1234` refused (`permitrootlogin without-password`); after H6 with a test key, `care` signs in with the key and with the Care password and uses sudo without a password; the account, its key and its sudoers file are on the SD too; after a restart all of that still works, with 0 KB written to the SD | — | pass |
 | `.deb` in a Debian trixie container: `apt install ./care-seed_…deb` pulls podman and the rest; `care version` | pass | |
 
 Found on the way: the builder's loop devices were never released (a subshell); a power cut while the root was still
@@ -449,7 +450,7 @@ Open:
   console only. When the welcome creates the operator's Care account (H6), the agent sets up a box account, `care`:
   the same password as the Care account (on by default, off under **More options**), an optional SSH public key
   pasted in H6, passwordless sudo, and SSH turned on. On a read-only box it is written to the SD too. Only on boxes
-  made from an image. `board.SetUpAccount`; checked in QEMU (results below).
+  made from an image. `board.SetUpAccount`; checked in QEMU on the Radxa image (results above).
 - A data disk that dies: Care does not start without it; setting up a new one (H2 again) needs the old mount unit
   removed with `sudo care os`. Restoring a backup to a new disk is not built.
 - `care update --os` (plan §10) became `care os apt upgrade`.
