@@ -206,7 +206,7 @@ download → grow → loop mount → chroot → `care up --image` → pre-pull i
 `ro-root` design (proved in the phase 3 spike; as built in §12c):
 
 - The root file system on the SD is read-only, with a RAM overlay for the OS's own writes. Built with a small
-  initramfs script of our own (§12c: `overlayroot` is in Debian trixie but needs cryptsetup and busybox;
+  initramfs script of our own (§12c: `overlayroot` is in Debian trixie but brings cryptsetup and a 26 kB script;
   `systemd.volatile=overlay` needs a systemd initramfs, which Armbian does not use).
 - The image carries the pre-pulled images in a read-only podman `additionalimagestores` on the SD. Writable container
   storage, `/var/lib/care`, `/etc/care`, and the journal live on the SSD.
@@ -396,21 +396,46 @@ and a `.deb`. User guide: [docs/boards.md](../docs/boards.md).
 
 | Question | Finding |
 |---|---|
-| `overlayroot`? | It is packaged in Debian trixie itself (`overlayroot 0.18.debian14`, from cloud-initramfs-tools, Debian Cloud), so it installs on Armbian trixie. It depends on `cryptsetup`, its hook asks the initramfs for busybox (Armbian's has none), and its script is 26 kB with crypt and device modes. Not used. |
+| `overlayroot`? | It is packaged in Debian trixie itself (`overlayroot 0.18.debian14`, from cloud-initramfs-tools, Debian Cloud), so it installs on Armbian trixie. It depends on `cryptsetup` and `cryptsetup-bin`, adds its own initramfs hooks, and its script is 26 kB with crypt and device modes. Not booted here, and not used: 60 lines of our own do the one thing needed. |
 | systemd mounts? | `systemd.volatile=overlay` runs in a systemd initramfs (dracut); Armbian uses initramfs-tools, so it does nothing. `systemd.volatile=state` (only `/var` in RAM) leaves `/etc` read-only: host name, passwords and network changes fail. Not used. |
 | What we use | Our own initramfs-tools script, `care-overlay` (init-bottom, about 60 lines): it mounts the SD's root read-only at `/run/care-sd`, a tmpfs (25 % of RAM) at `/run/care-ram`, and the overlay as `/`, and comments out fstab's root line in RAM. It uses only shell builtins, `cat`, `mkdir`, `mount` and `modprobe`: Armbian's initramfs has klibc's tools and no `grep`, `sed`, `awk` or `rm`. A first version that called `grep` fell back to a writable root in QEMU, which is how this was found. |
 | When the root turns read-only | Once the box has its data disk: the script acts only when `/etc/systemd/system/var-lib-care.mount` exists, and `care.rw` on the kernel command line skips it. Before H2 the SD is writable, so the OS's own first start (resize, SSH keys, machine-id, Armbian's first login) is kept. |
-| Pre-pulled images in a read-only store | Work. `/usr/lib/care/images` (1.1 GB) is an `additionalimagestores` of podman 5.4; `podman images` lists them read-only; containers start from them with their writable layers on the SSD. Through the RAM overlay the store's layers are an overlay below an overlay (depth 2), which the kernel allows. |
+| Pre-pulled images in a read-only store | Work. `/usr/lib/care/images` (1.1 GB) is an `additionalimagestores` of podman 5.4; `podman images` lists them read-only; containers start from them with their writable layers on the SSD. Through the RAM overlay the store's layers are an overlay below an overlay (depth 2), which the kernel allows (checked in QEMU). |
 | The SSD | One GPT partition, ext4, label `care-data`, mounted by UUID at `/var/lib/care` (`var-lib-care.mount`, `nofail`). `/etc/care`, `/var/lib/containers/storage` and `/var/log/journal` are directories on it, bind-mounted (`etc-care.mount`, …). Care's data units have `RequiresMountsFor=` and `ConditionPathIsMountPoint=/var/lib/care` (before H2 they do not start); Caddy and the agent only `RequiresMountsFor=` (they run before H2 to serve Hello). |
 | H2 | Lists whole disks with nothing mounted (never the SD), 4 GB or more, largest first; erase → `sfdisk` → `mkfs.ext4` → copy `/var/lib/care` and `/etc/care` onto the disk → mount units → stop Care → delete the SD's copies (the root key and secrets must not stay on the card) → restart. |
-| Unit files after H2 | `care up`, `care update`, restores and rollbacks write the quadlets (new pins) and the binary to the SD too: `board.Persist` remounts `/run/care-sd` read-write for a moment. Everything else Care writes is on the SSD. |
+| Unit files after H2 | `care up`, `care update`, restores and rollbacks write the quadlets (new pins) and the binary to the SD too: `board.Persist` remounts `/run/care-sd` read-write for a moment, rewrites changed files in place, and remounts it read-only. Everything else Care writes is on the SSD. |
 | OS changes | `sudo care os` (a shell) or `sudo care os apt upgrade` chroots into `/run/care-sd`, remounted read-write while it runs; changes show after a restart. |
 | The clock | The Radxa ZERO 3E has no battery clock, and fake-hwclock's and timesyncd's files are in RAM: the agent keeps the last time it saw in `/var/lib/care/clock` and moves the clock forward to it at start when NTP has not set it. |
 | RAM | Armbian's `armbian-ramlog`, `rsyslog` and apt's daily timers are disabled in the image (`DISABLE_UNITS`): they would only fill the RAM root. |
 
 ### Phase 3 test results (2026-12-07, QEMU arm64 `virt` on Docker Desktop, Apple silicon, TCG; Care `c56557c`, care_fe `develop` `sha256:8a2f15af…`)
 
-RESULTS_TABLE
+Each image ran in QEMU's `virt` machine with Debian's generic kernel (`test/image/`), the guest without network
+access, emulated (no KVM in Docker Desktop): a few minutes to Hello, about an hour for Care's first migrate.
+
+| Check | `rpi` | `radxa-zero3` |
+|---|---|---|
+| Build on a Mac (Docker, arm64) and in CI (`ubuntu-24.04-arm`) | 6 min each; about 950 MB as `.img.xz`, 4.1 GB unpacked | the same |
+| CI and local builds of the same commit | the same pins (Care `c56557c…`, web app `8a2f15af…`), sizes within 0.5 %; not bit-identical (time stamps) | the same |
+| Base image SHA-256 checked; nothing of a box in the image (no `/etc/care`, no `/var/lib/care`) | pass | pass |
+| Partition table after the shrink (`sfdisk --verify`) | pass (MBR) | pass, after a fix: cutting the file left a GPT that described the larger disk |
+| Armbian's initramfs and the `uInitrd` u-boot loads carry `care-overlay` and `overlay.ko` | — | pass (`update-initramfs` in the chroot; Armbian's hook makes the `uInitrd`) |
+| First start offline: `care-firstboot` → `care up` with the image's pins and web app → Hello | pass: Hello 5½ min after power-on | pass: Hello 4 min after power-on |
+| Raspberry Pi Imager's customisation (cloud-init files on the boot partition): host name, user, SSH | pass: `carebox.local`, user `tester` signs in over SSH | — |
+| `/` → Hello; the trust page and `ca.crt` over HTTP; a certificate from the box's own CA | pass | pass |
+| H0: the box's clock 2 days behind → "Is it …?" → clock set; Caddy makes new certificates; Hello reloads and carries on (to H8) | pass, after a fix: Hello reloaded before Caddy had restarted (`clock.restarting` now says when it has) | — |
+| H2: lists the USB disk (not the SD), refuses without the tick, erases, moves Care, restarts; Hello carries on with H3 | — | pass, about a minute, after two fixes: the kernel re-reads the new partition table (`partx -u`), and `lsblk -J` prints no tree without `NAME` |
+| After the restart: `/` is the RAM overlay over `/run/care-sd` (read-only, writes refused); `/var/lib/care`, `/etc/care`, container storage and the journal on the USB disk | — | pass, after two fixes in `care-overlay`: Armbian's initramfs has no `grep`, and klibc's `mount` needs a device for a remount |
+| Containers from the read-only image store on the SD, through the RAM overlay; their writable layers on the SSD (200 KB) | — | pass |
+| The whole welcome on the read-only box: Hello H3–H10, the clinic set up, Asha signed in to Care, Setup Assistant W1–W4 with two staff cards, a staff member signs in with a card (`test/box/welcome.cjs`) | H1–H8 (Care was still migrating) | pass |
+| Restart after setup: Hello stays closed, Care comes back with its data, `care doctor` all green but the clock (no network) | — | pass; **0 KB written to the SD** in that start, RAM root 200 KB |
+| On the read-only box, `care up` after a settings change (the backup time) and with a new binary: the timer and the binary reach the SD, which is read-only again afterwards | — | pass, after a fix: replacing a file by rename left the overlay holding a deleted file, and the kernel refused `remount,ro` ("busy"); files are now rewritten in place, and the remount retries after dropping cached dentries |
+| `sudo care os <command>`: writes to the SD itself; read-only again afterwards | — | pass |
+| `.deb` in a Debian trixie container: `apt install ./care-seed_…deb` pulls podman and the rest; `care version` | pass | |
+
+Found on the way: the builder's loop devices were never released (a subshell); a power cut while the root was still
+writable left Armbian's `/etc/armbian-release` (which `armbian-hardware-optimization` rewrites with `sed -i` at every
+start) with NULs and another file's contents: the SD damage the read-only root exists to prevent.
 
 What QEMU cannot check, and needs the boards: the vendors' boot chains and kernels (Pi 4 and Pi 5 firmware, Armbian's
 u-boot and its 6.18 rockchip64 kernel with the `uInitrd` the builder regenerated), the Pi's `resize` at first start,

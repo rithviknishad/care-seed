@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"time"
 
 	"github.com/rithviknishad/care-seed/internal/host"
 	"github.com/rithviknishad/care-seed/internal/paths"
@@ -48,11 +49,25 @@ func Persist(ctx context.Context, fn func(root string) error) error {
 		return fmt.Errorf("cannot write to the boot disk: %w", err)
 	}
 	err := fn(paths.SDRoot)
-	host.Run(ctx, "sync", "-f", paths.SDRoot)
-	if _, rerr := host.Run(context.WithoutCancel(ctx), "mount", "-o", "remount,ro", paths.SDRoot); rerr != nil && err == nil {
+	if rerr := remountRO(context.WithoutCancel(ctx)); rerr != nil && err == nil {
 		err = rerr
 	}
 	return err
+}
+
+// remountRO makes the boot disk read-only again. The kernel refuses while a file deleted on it is
+// still referenced, and the overlay keeps the old files it looked up: free those references first.
+func remountRO(ctx context.Context) error {
+	var err error
+	for i := 0; i < 5; i++ {
+		host.Run(ctx, "sync", "-f", paths.SDRoot)
+		if _, err = host.Run(ctx, "mount", "-o", "remount,ro", paths.SDRoot); err == nil {
+			return nil
+		}
+		os.WriteFile("/proc/sys/vm/drop_caches", []byte("2\n"), 0o200)
+		time.Sleep(time.Second)
+	}
+	return fmt.Errorf("the boot disk stays writable until the next restart: %w", err)
 }
 
 // CopyFile copies the file or symlink at path on / to the same path under root, if it differs.
@@ -87,11 +102,25 @@ func CopyFile(root, path string) error {
 	if cur, err := os.ReadFile(dst); err == nil && string(cur) == string(data) {
 		return nil
 	}
-	tmp := dst + ".care-tmp"
-	if err := os.WriteFile(tmp, data, fi.Mode().Perm()); err != nil {
-		return err
+	// In place, not through a new file and a rename: the overlay holds the old file, and a deleted
+	// file it still holds keeps the boot disk from going back to read-only.
+	if dfi, err := os.Lstat(dst); err == nil && dfi.Mode().IsRegular() {
+		f, err := os.OpenFile(dst, os.O_WRONLY|os.O_TRUNC, 0)
+		if err != nil {
+			return err
+		}
+		if _, err := f.Write(data); err != nil {
+			f.Close()
+			return err
+		}
+		if err := f.Chmod(fi.Mode().Perm()); err != nil {
+			f.Close()
+			return err
+		}
+		return f.Close()
 	}
-	return os.Rename(tmp, dst)
+	os.Remove(dst)
+	return os.WriteFile(dst, data, fi.Mode().Perm())
 }
 
 // Shell runs a command (a shell by default) inside the boot disk's root, writable, so changes to
@@ -111,8 +140,9 @@ func Shell(ctx context.Context, args []string) error {
 		for i := len(mounted) - 1; i >= 0; i-- {
 			host.Run(context.WithoutCancel(ctx), "umount", "-l", mounted[i])
 		}
-		host.Run(context.WithoutCancel(ctx), "sync", "-f", paths.SDRoot)
-		host.Run(context.WithoutCancel(ctx), "mount", "-o", "remount,ro", paths.SDRoot)
+		if err := remountRO(context.WithoutCancel(ctx)); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+		}
 	}()
 	for _, m := range []struct{ src, flag string }{{"/dev", "--rbind"}, {"/proc", "--bind"}, {"/sys", "--bind"}, {"/run", "--bind"}} {
 		dst := paths.SDRoot + m.src

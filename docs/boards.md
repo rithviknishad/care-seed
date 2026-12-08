@@ -107,8 +107,12 @@ kernel, without network access for the guest:
 ```bash
 test/image/run.sh image/out/care-seed-dev-rpi.img.xz        # Hello at https://localhost:8443
 test/image/run.sh image/out/care-seed-dev-radxa-zero3.img.xz ssd   # with an empty USB disk for the welcome's disk step
+RTC=2025-01-01 test/image/run.sh image/out/care-seed-dev-rpi.img.xz   # a wrong clock: the welcome asks for the time
+REUSE=1 test/image/run.sh image/out/care-seed-dev-radxa-zero3.img.xz ssd   # restart the same disks
+NODE_PATH=<playwright>/node_modules node test/box/welcome.cjs https://localhost:8443   # walk the welcome
 ```
 
-It checks the image's OS, Care's first start, Imager's customisation (cloud-init) and, for `ro-root` boards, the
+The guest is emulated (no KVM in Docker Desktop): it starts in a few minutes, but Care's first migrate takes an hour
+or more. It checks the image's OS, Care's first start, Imager's customisation (cloud-init) and, for `ro-root` boards, the
 data disk and the read-only root. It does not check the board's own kernel, boot loader or hardware: that needs the
 board.

@@ -1,6 +1,8 @@
 package board
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -71,3 +73,35 @@ func TestPartitionOf(t *testing.T) {
 		t.Errorf("no partition: %q", got)
 	}
 }
+
+// CopyFile updates an existing file in place (the same inode) and copies symlinks as symlinks.
+func TestCopyFile(t *testing.T) {
+	src, root := t.TempDir(), t.TempDir()
+	f := filepath.Join(src, "unit")
+	os.WriteFile(f, []byte("new"), 0o644)
+	dst := filepath.Join(root, f)
+	os.MkdirAll(filepath.Dir(dst), 0o755)
+	os.WriteFile(dst, []byte("old, longer"), 0o644)
+	before, _ := os.Stat(dst)
+	if err := CopyFile(root, f); err != nil {
+		t.Fatal(err)
+	}
+	after, _ := os.Stat(dst)
+	if b, _ := os.ReadFile(dst); string(b) != "new" || !os.SameFile(before, after) {
+		t.Errorf("content %q, same file %v", b, os.SameFile(before, after))
+	}
+	link := filepath.Join(src, "link")
+	os.Symlink("/usr/lib/x", link)
+	if err := CopyFile(root, link); err != nil {
+		t.Fatal(err)
+	}
+	if target, _ := os.Readlink(filepath.Join(root, link)); target != "/usr/lib/x" {
+		t.Errorf("symlink -> %q", target)
+	}
+	os.Remove(link)
+	if err := CopyFile(root, link); err != nil || fileExists(filepath.Join(root, link)) {
+		t.Errorf("a removed file stays: %v", err)
+	}
+}
+
+func fileExists(p string) bool { _, err := os.Lstat(p); return err == nil }
