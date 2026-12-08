@@ -78,7 +78,7 @@ func (b *Box) Fetch(ctx context.Context, pins state.Pins) error {
 			continue
 		}
 		b.logf("Downloading %s", short(ref))
-		if _, err := host.Run(ctx, "podman", "pull", "-q", ref); err != nil {
+		if err := b.pull(ctx, "pull", "-q", ref); err != nil {
 			return err
 		}
 	}
@@ -93,6 +93,26 @@ func (b *Box) Fetch(ctx context.Context, pins state.Pins) error {
 		}
 	}
 	return nil
+}
+
+// pullWaits are the waits between tries of a podman pull.
+var pullWaits = []time.Duration{5 * time.Second, 15 * time.Second, 45 * time.Second}
+
+// pull runs podman with args (a pull) and, when it fails (Docker Hub's limit on anonymous
+// pulls, a bad minute on the network), waits and runs it again a few times.
+func (b *Box) pull(ctx context.Context, args ...string) error {
+	for try := 0; ; try++ {
+		_, err := host.Run(ctx, "podman", args...)
+		if err == nil || try == len(pullWaits) || ctx.Err() != nil {
+			return err
+		}
+		b.logf("That failed; trying again in %s", pullWaits[try])
+		select {
+		case <-ctx.Done():
+			return err
+		case <-time.After(pullWaits[try]):
+		}
+	}
 }
 
 func short(ref string) string {
