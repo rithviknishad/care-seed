@@ -67,6 +67,7 @@ func Serve(ctx context.Context) error {
 	mux.HandleFunc("POST /local/setup/reset", api.reset)
 
 	srv := &http.Server{Handler: mux, ReadHeaderTimeout: 10 * time.Second}
+	restoreClock(ctx)
 	go watch(ctx, api)
 	go func() {
 		<-ctx.Done()
@@ -105,6 +106,7 @@ func watch(ctx context.Context, api *setupAPI) {
 		}
 		if time.Since(lastCheck) > time.Minute {
 			lastCheck = time.Now()
+			saveClock()
 			if err := refreshAddresses(ctx); err != nil {
 				log.Printf("addresses: %v", err)
 			}

@@ -6,6 +6,8 @@ export type Answers = {
   template: string;
   facility: { name: string; phone: string; state: string; district: string; pincode: string; address: string };
   account: { first_name: string; last_name: string; username: string; phone: string; email: string; gender: string };
+  /** Signing in to the box itself over SSH as "care" (boxes made from an image). */
+  box?: { password?: boolean; ssh_key?: string };
   error_reports?: boolean;
 };
 
@@ -23,7 +25,16 @@ export type SetupState = {
   care: { ready: boolean };
   addresses: string[];
   assistant: string;
+  /** The board: on one whose boot disk stays read-only, Care's data disk ("needed" until H2 sets it up). */
+  board?: { profile: string; name: string; storage: string; disk: "" | "needed" | "ok" | "missing"; needs_disk: boolean };
+  /** The box's clock: synced to network time, and what it says now. */
+  clock?: { synced: boolean; unix_ms: number; restarting?: boolean };
+  /** H2's work, once started. */
+  storage?: StorageJob | null;
 };
+
+export type Disk = { id: string; size_bytes: number; model: string; transport: string; has_partitions: boolean; small: boolean };
+export type StorageJob = { disk: string; steps: Step[]; error?: string };
 
 export type Template = {
   id: string;

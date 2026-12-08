@@ -1,5 +1,7 @@
 # build outputs
 /dist/
+# board images (image/build.sh)
+/image/out/
 bin/
 node_modules/
 # the web build that go:embed takes (web/: npm run build)

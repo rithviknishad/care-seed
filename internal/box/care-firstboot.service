@@ -1,0 +1,27 @@
+# Written by "care up --image". The first start of a CARE Seed image sets Care up with this box's
+# own name, secrets and root certificate, from what the image carries: no network is needed.
+[Unit]
+Description=Set up Care (first start of a CARE Seed image)
+Documentation=https://github.com/rithviknishad/care-seed/blob/main/docs/boards.md
+# Once Care is set up, its state file exists. On a box with a data disk, look on that disk.
+ConditionPathExists=!/var/lib/care/state.json
+RequiresMountsFor=/var/lib/care /etc/care
+# After the OS's own first start: Raspberry Pi Imager's settings (cloud-init: host name, user,
+# Wi-Fi). cloud-final.service runs after multi-user.target, which wants this unit, hence
+# DefaultDependencies=no and the usual dependencies spelled out.
+DefaultDependencies=no
+Requires=sysinit.target
+Wants=network-online.target
+After=sysinit.target basic.target network-online.target time-sync.target cloud-final.service
+Conflicts=shutdown.target
+Before=shutdown.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/bin/care up --no-wait
+TimeoutStartSec=30min
+StandardOutput=journal+console
+
+[Install]
+WantedBy=multi-user.target

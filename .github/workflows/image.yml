@@ -1,0 +1,88 @@
+name: image
+
+# Board images (plan 10 §10): each board profile in boards/ becomes <name>.img.xz, built by
+# image/builder.sh on an arm64 runner (the image's chroot runs arm64 programs natively).
+#
+# - A release (release.yml calls this with its tag) gets each image, its .sha256 and .json, and
+#   os_list.json, the Raspberry Pi Imager repository file. Imager reads the newest one:
+#     rpi-imager --repo https://github.com/rithviknishad/care-seed/releases/latest/download/os_list.json
+# - A pull request that changes the images builds them and keeps them as artifacts for 3 days.
+# - workflow_dispatch builds them from any branch, to try a change.
+
+on:
+  workflow_call:
+    inputs:
+      tag:
+        description: The release to attach the images to
+        type: string
+        required: true
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - boards/**
+      - image/**
+      - internal/board/**
+      - internal/box/**
+      - .github/workflows/image.yml
+
+permissions:
+  contents: write
+
+concurrency:
+  group: image-${{ github.ref }}-${{ inputs.tag || 'build' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  image:
+    strategy:
+      fail-fast: false
+      matrix:
+        board: [rpi, radxa-zero3]
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 120
+    env:
+      VERSION: ${{ inputs.tag || format('pr-{0}', github.sha) }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: Build care (linux/arm64, with Hello and the care_seed_fe plug)
+        run: |
+          npm ci --prefix web --no-audit --no-fund
+          npm run --prefix web build
+          CGO_ENABLED=0 go build -trimpath \
+            -ldflags "-s -w -X github.com/rithviknishad/care-seed/internal/buildinfo.Version=${VERSION}" \
+            -o "${RUNNER_TEMP}/care" ./cmd/care
+      - name: Build the image
+        env:
+          BOARD: ${{ matrix.board }}
+          IMAGE_URL: ${{ inputs.tag && format('{0}/{1}/releases/download/{2}/care-seed-{2}-{3}.img.xz', github.server_url, github.repository, inputs.tag, matrix.board) || '' }}
+        run: |
+          df -h / "${RUNNER_TEMP}"
+          sudo env WORK="${RUNNER_TEMP}/work" IMAGE_URL="${IMAGE_URL}" image/builder.sh "$BOARD" "${RUNNER_TEMP}/care" out "$VERSION"
+          sudo chown -R "$(id -u):$(id -g)" out
+          ls -la out
+          cat out/*.json
+      - uses: actions/upload-artifact@v7
+        if: ${{ !inputs.tag }}
+        with:
+          name: care-seed-${{ matrix.board }}
+          path: out/
+          retention-days: 3
+          compression-level: 0
+      - name: Attach to the release
+        if: ${{ inputs.tag }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: gh release upload "$TAG" out/*.img.xz out/*.sha256 out/*.json --clobber
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo "## ${{ matrix.board }}"
+            echo '```json'
+            cat out/care-seed-*.json 2>/dev/null || echo "no image"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

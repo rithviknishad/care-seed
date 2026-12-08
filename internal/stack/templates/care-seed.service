@@ -3,6 +3,10 @@
 Description=CARE Seed agent
 Wants=network-online.target
 After=network-online.target
+{{- if .DataDisk}}
+# Care's data disk, once the box has one (a board whose boot disk stays read-only).
+RequiresMountsFor={{.DataMounts}}
+{{- end}}
 
 [Service]
 ExecStart={{.P.Bin}} serve

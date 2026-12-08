@@ -4,6 +4,11 @@ Description=Care API
 PartOf=care.target
 Wants=care-beat.service care-s3.service
 After=care-beat.service care-s3.service
+{{- if .DataDisk}}
+# Care's data disk (a board whose boot disk stays read-only): wait for it, and do not start without it.
+RequiresMountsFor={{.DataMounts}}
+ConditionPathIsMountPoint={{.DataDisk}}
+{{- end}}
 
 [Container]
 ContainerName=care-api

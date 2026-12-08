@@ -3,6 +3,7 @@ package server
 import (
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
 
@@ -83,5 +84,53 @@ func TestClaimAndAnswers(t *testing.T) {
 	(setup.State{Phase: setup.Done}).Save()
 	if w := do("GET", "/_seed/setup/answers", "", mine, true); w.Code != http.StatusGone {
 		t.Fatalf("answers after setup: %d", w.Code)
+	}
+}
+
+// The board screens' guards: a box that needs no data disk offers none, and erasing needs the tick.
+// A ro-root box without its disk refuses to set Care up before H2.
+func TestBoardScreens(t *testing.T) {
+	paths.Root = t.TempDir()
+	defer func() { paths.Root = "" }()
+	if err := (setup.State{Phase: setup.Open}).Save(); err != nil {
+		t.Fatal(err)
+	}
+	mux := http.NewServeMux()
+	newSetupAPI().routes(mux)
+	do := func(method, path, body string, cookie *http.Cookie) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(method, "https://care.local"+path, strings.NewReader(body))
+		r.Header.Set("X-Seed", "1")
+		if cookie != nil {
+			r.AddCookie(cookie)
+		}
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, r)
+		return w
+	}
+	mine := do("POST", "/_seed/setup/claim", "{}", nil).Result().Cookies()[0]
+
+	if w := do("POST", "/_seed/setup/clock", `{"unix_ms":1}`, nil); w.Code != http.StatusForbidden {
+		t.Fatalf("clock without the claim: %d", w.Code)
+	}
+	if w := do("GET", "/_seed/setup/disks", "", mine); w.Code != http.StatusOK || strings.TrimSpace(w.Body.String()) != "[]" {
+		t.Fatalf("disks on a rw box: %d %s", w.Code, w.Body)
+	}
+	if w := do("POST", "/_seed/setup/storage", `{"disk_id":"sda","erase":false}`, mine); w.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("storage without the tick: %d %s", w.Code, w.Body)
+	}
+	if w := do("POST", "/_seed/setup/storage", `{"disk_id":"sda","erase":true}`, mine); w.Code != http.StatusConflict {
+		t.Fatalf("storage on a rw box: %d %s", w.Code, w.Body)
+	}
+
+	// A ro-root board without its data disk.
+	os.MkdirAll(paths.P(paths.ImageDir), 0o755)
+	os.WriteFile(paths.P(paths.BoardFile), []byte("BOARD=radxa-zero3\nSTORAGE=ro-root\n"), 0o644)
+	w := do("GET", "/_seed/setup/state", "", mine)
+	if !strings.Contains(w.Body.String(), `"needs_disk":true`) || !strings.Contains(w.Body.String(), `"clock":{`) {
+		t.Fatalf("state: %s", w.Body)
+	}
+	w = do("POST", "/_seed/setup/apply", `{"password":"x"}`, mine)
+	if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "needs_disk") {
+		t.Fatalf("apply before the disk: %d %s", w.Code, w.Body)
 	}
 }

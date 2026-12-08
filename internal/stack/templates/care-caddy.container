@@ -2,6 +2,10 @@
 [Unit]
 Description=Care web server (Caddy)
 PartOf=care.target
+{{- if .DataDisk}}
+# Care's data disk, once the box has one (a board whose boot disk stays read-only).
+RequiresMountsFor={{.DataMounts}}
+{{- end}}
 
 [Container]
 ContainerName=care-caddy

@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/rithviknishad/care-seed/internal/board"
 	"github.com/rithviknishad/care-seed/internal/config"
 	"github.com/rithviknishad/care-seed/internal/files"
 	"github.com/rithviknishad/care-seed/internal/host"
@@ -96,6 +97,12 @@ func (b *Box) Install(ctx context.Context, opt InstallOptions) error {
 		return fmt.Errorf("cannot make the root certificate: %w", err)
 	}
 
+	// The first start of an image: run the versions it carries, so no network is needed.
+	if len(b.State.Current.Images) == 0 {
+		if seed, ok := LoadSeed(); ok {
+			b.State.Current = seed.Pins
+		}
+	}
 	pins, err := b.pinsForConfig(ctx)
 	if err != nil {
 		return err
@@ -122,6 +129,12 @@ func (b *Box) Install(ctx context.Context, opt InstallOptions) error {
 	}
 
 	name, all, _ := stack.Addresses(b.Cfg)
+	if board.Load().DiskState() == board.DiskNeeded {
+		b.logf("")
+		b.logf("Care needs its data disk: plug in a USB SSD, then open https://%s on a phone or computer", name)
+		b.logf("on this network. Care's welcome sets the disk up and starts Care.")
+		return nil
+	}
 	if !opt.NoWait {
 		wait := opt.Wait
 		if wait == 0 {

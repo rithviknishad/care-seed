@@ -10,6 +10,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/rithviknishad/care-seed/internal/board"
 	"github.com/rithviknishad/care-seed/internal/box"
 	"github.com/rithviknishad/care-seed/internal/host"
 	"github.com/rithviknishad/care-seed/internal/paths"
@@ -44,6 +45,20 @@ func doctor(ctx context.Context) error {
 	}
 	mem := host.MemoryMB()
 	warn(mem >= 1800, fmt.Sprintf("memory: %d MB", mem), "Care needs 2 GB of RAM or more")
+
+	// A board whose boot disk stays read-only: the data disk, and the RAM overlay over the boot disk.
+	if bd := board.Load(); bd.ReadOnlyRoot() {
+		switch bd.DiskState() {
+		case board.DiskNeeded:
+			add(false, "Care's data disk", "plug in a USB SSD and open the welcome (https://<box>.local) to set it up")
+		case board.DiskMissing:
+			add(false, "Care's data disk at "+board.DataMount, "plug the data disk back in and restart the box")
+		default:
+			add(true, "Care's data disk at "+board.DataMount, "")
+			add(board.Overlaid(), "the boot disk is read-only (/ is a RAM overlay over "+paths.SDRoot+")",
+				"restart the box; if / stays writable, see why: journalctl -k -b | grep care-overlay")
+		}
+	}
 
 	var st syscall.Statfs_t
 	if err := syscall.Statfs(paths.Var, &st); err == nil {

@@ -11,6 +11,9 @@
 | Ports | 80 and 443 free |
 | Network | The internet for the install and updates; Care itself works offline on the LAN |
 
+A board image (Raspberry Pi 4 and 5, Radxa ZERO 3E) needs no install: flash it and start the box
+([boards.md](boards.md)).
+
 ## One command
 
 ```bash
@@ -22,6 +25,14 @@ same file is at `https://github.com/rithviknishad/care-seed/releases/latest/down
 sudo when it is not run as root. It downloads `care-seed_linux_<arch>` and `SHA256SUMS` from the latest GitHub release,
 checks the SHA-256, installs the binary at `/usr/local/bin/care`, and runs `care up`. A given version:
 `SEED_VERSION=v0.4.0`.
+
+Or with the release's `.deb` (it holds only the binary, at `/usr/local/bin/care`, and depends on podman 4.9 or
+newer and the other packages below):
+
+```bash
+sudo apt install ./care-seed_<version>_<arch>.deb
+sudo care up
+```
 
 `care up`:
 

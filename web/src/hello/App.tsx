@@ -23,9 +23,12 @@ import { ipOf, TrustSteps } from "../shared/trust";
 import { Button, CareIcon, CareLogo, Choice, Field, Head, Note, Progress, StepItem } from "../shared/ui";
 import { cx, digits, GENDERS, phoneLocal, reducedMotion, suggestUsername } from "../shared/util";
 import { call, emptyAnswers, type Answers, type Job, type Regions, type SetupState, type Template } from "./api";
+import { ClockScreen, clockWrong, DiskScreen } from "./Board";
 
-type Screen = "loading" | "claimed" | "closed" | "error" | "h1" | "h3" | "h4" | "h5" | "h6" | "h7" | "h8" | "h9" | "h10";
+type Screen = "loading" | "claimed" | "closed" | "error" | "h0" | "h1" | "h2" | "h3" | "h4" | "h5" | "h6" | "h7" | "h8" | "h9" | "h10";
 const STEPS: Screen[] = ["h1", "h3", "h4", "h5", "h6", "h7", "h8"];
+// Boards whose boot disk stays read-only ask for Care's data disk after the language.
+const DISK_STEPS: Screen[] = ["h1", "h2", "h3", "h4", "h5", "h6", "h7", "h8"];
 
 /** Care's languages (care_fe src/i18n.ts), in their own script. */
 const LANGS = [
@@ -115,6 +118,9 @@ function Hello() {
   const [regions, setRegions] = useState<Regions | null>(null);
   const [password, setPassword] = useState("");
   const [message, setMessage] = useState("");
+  // This box asked for its data disk in this visit (H2 stays in the steps after it is done).
+  const [diskStep, setDiskStep] = useState(false);
+  const steps = diskStep ? DISK_STEPS : STEPS;
 
   const go = useCallback((next: Screen, back = false) => {
     setDir(back ? "back" : "fwd");
@@ -152,19 +158,23 @@ function Hello() {
       if (!saved.language) saved.language = detectLang();
       if (!saved.template && t.ok && t.data[0]) saved.template = t.data[0].id;
       setAnswers(saved);
-      setScreen(st.data.state === "applying" || st.data.state === "ready" ? "h9" : "h1");
+      if (st.data.board?.needs_disk || st.data.storage) setDiskStep(true);
+      if (st.data.state === "applying" || st.data.state === "ready") return setScreen("h9");
+      // A restart while the disk was set up: carry on where it was.
+      if (st.data.storage && !st.data.storage.error) return setScreen("h2");
+      setScreen(clockWrong(st.data) ? "h0" : "h1");
     })();
   }, []);
 
   // Keep an eye on Care while the questions are asked.
   useEffect(() => {
-    if (!STEPS.includes(screen) || state?.care.ready) return;
+    if (!steps.includes(screen) || screen === "h2" || state?.care.ready) return;
     const t = setInterval(async () => {
       const st = await call<SetupState>("GET", "state");
       if (st.ok) setState(st.data);
     }, 5000);
     return () => clearInterval(t);
-  }, [screen, state?.care.ready]);
+  }, [screen, state?.care.ready, steps]);
 
   const template = templates.find((t) => t.id === answers.template) || templates[0];
   const noun = template?.noun || "clinic";
@@ -222,9 +232,10 @@ function Hello() {
     if (await save()) go(to);
   };
 
-  const step = STEPS.includes(screen) ? screen : "";
+  const step = steps.includes(screen) ? screen : "";
+  const needsDisk = !!state?.board?.needs_disk;
   const background =
-    state && !state.care.ready && STEPS.includes(screen) ? (
+    state && !state.care.ready && !needsDisk && steps.includes(screen) ? (
       <p className="bg-status" role="status">
         <RefreshCw className="ic spin-slow" aria-hidden="true" />
         Care is getting ready in the background. It takes a few minutes the first time.
@@ -278,9 +289,12 @@ function Hello() {
         </>
       );
       break;
+    case "h0":
+      body = state && <ClockScreen state={state} onDone={() => go("h1")} />;
+      break;
     case "h1":
       body = (
-        <form onSubmit={(e) => next(e, "h3")} noValidate>
+        <form onSubmit={(e) => next(e, needsDisk ? "h2" : "h3")} noValidate>
           <Greeting />
           <Head title="Choose your language" desc="Let's set up Care on this box. It takes about five minutes." center icon={false} />
           <div className="s-body">
@@ -306,6 +320,19 @@ function Hello() {
           </div>
           <Actions busy={busy} error={errors._} />
         </form>
+      );
+      break;
+    case "h2":
+      body = state && (
+        <DiskScreen
+          state={state}
+          onBack={() => go("h1", true)}
+          onDone={() => {
+            call<SetupState>("GET", "state").then((r) => r.ok && setState(r.data));
+            go("h3");
+          }}
+          actions={(p) => <Actions {...p} />}
+        />
       );
       break;
     case "h3":
@@ -378,6 +405,7 @@ function Hello() {
         <AccountScreen
           answers={answers}
           set={set}
+          imageBox={!!state?.board?.profile}
           facilityName={facilityName}
           password={password}
           setPassword={setPassword}
@@ -490,7 +518,7 @@ function Hello() {
 
   return (
     <Frame below={background}>
-      {step ? <Progress steps={STEPS} current={step} /> : <div className="progress" />}
+      {step ? <Progress steps={steps} current={step} /> : <div className="progress" />}
       <div key={screen} className={cx("screen", screen !== "loading" && (dir === "fwd" ? "anim-in-fwd" : "anim-in-back"))} ref={focusHeading}>
         {body}
       </div>
@@ -550,7 +578,7 @@ function Greeting() {
   );
 }
 
-function Actions({ busy, error, onBack, next = "Continue" }: { busy: boolean; error?: string; onBack?: () => void; next?: string }) {
+function Actions({ busy, error, onBack, next = "Continue", destructive }: { busy: boolean; error?: string; onBack?: () => void; next?: string; destructive?: boolean }) {
   return (
     <>
       {error && (
@@ -567,9 +595,9 @@ function Actions({ busy, error, onBack, next = "Continue" }: { busy: boolean; er
           </Button>
         )}
         <span className="spacer" />
-        <button type="submit" className="btn btn-primary" disabled={busy} aria-busy={busy || undefined}>
+        <button type="submit" className={cx("btn", destructive ? "btn-destructive" : "btn-primary")} disabled={busy} aria-busy={busy || undefined}>
           {next}
-          <ArrowRight className="ic" aria-hidden="true" />
+          {!destructive && <ArrowRight className="ic" aria-hidden="true" />}
         </button>
       </div>
     </>
@@ -749,6 +777,7 @@ function checkAccount(a: Answers, pw: string) {
 function AccountScreen({
   answers,
   set,
+  imageBox,
   facilityName,
   password,
   setPassword,
@@ -759,6 +788,8 @@ function AccountScreen({
 }: {
   answers: Answers;
   set: (p: (a: Answers) => void) => void;
+  /** A box made from an image: the account can also sign in to the box itself over SSH. */
+  imageBox: boolean;
   facilityName: string;
   password: string;
   setPassword: (s: string) => void;
@@ -880,7 +911,7 @@ function AccountScreen({
             </>
           )}
         </Field>
-        <details className="disclose" open={!!errors["account.email"] || !!ac.email}>
+        <details className="disclose" open={!!errors["account.email"] || !!ac.email || !!errors["box.ssh_key"] || !!answers.box?.ssh_key}>
           <summary>
             <ChevronRight className="ic chev" aria-hidden="true" />
             More options
@@ -899,6 +930,47 @@ function AccountScreen({
                 />
               )}
             </Field>
+            {imageBox && (
+              <div style={{ display: "grid", gap: 16, marginTop: 16 }}>
+                <div className="field">
+                  <label className="check check--plain">
+                    <input
+                      type="checkbox"
+                      checked={answers.box?.password !== false}
+                      onChange={(e) => set((a) => (a.box = { ...a.box, password: e.target.checked }))}
+                    />
+                    <span>
+                      Also sign in to this box over SSH as <code className="mono">care</code> with this password
+                    </span>
+                  </label>
+                  <p className="hint">For maintenance: the account can use sudo. Changing your password in Care later does not change it here.</p>
+                </div>
+                <Field
+                  label="SSH public key"
+                  optional
+                  hint={
+                    <>
+                      One line from a <code className="mono">.pub</code> file, like <code className="mono">ssh-ed25519 AAAA… you@laptop</code>. It signs in as{" "}
+                      <code className="mono">care</code> too.
+                    </>
+                  }
+                  error={errors["box.ssh_key"]}
+                >
+                  {(p) => (
+                    <textarea
+                      {...p}
+                      className="input mono"
+                      rows={3}
+                      spellCheck={false}
+                      autoCapitalize="off"
+                      placeholder="ssh-ed25519 AAAA…"
+                      value={answers.box?.ssh_key || ""}
+                      onChange={(e) => set((a) => (a.box = { ...a.box, ssh_key: e.target.value }))}
+                    />
+                  )}
+                </Field>
+              </div>
+            )}
           </div>
         </details>
       </div>

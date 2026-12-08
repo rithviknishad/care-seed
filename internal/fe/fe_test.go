@@ -68,3 +68,26 @@ func TestRuntimeEnvSwitchPrune(t *testing.T) {
 		t.Fatal("prune removed the wrong bundles")
 	}
 }
+
+// The first start of an image takes the web app from the image's copy: no registry, no network.
+func TestFetchFromSeed(t *testing.T) {
+	paths.Root = t.TempDir()
+	defer func() { paths.Root = "" }()
+	const digest = "sha256:abc123"
+	seed := SeedDir(digest)
+	if err := os.MkdirAll(filepath.Join(seed, "assets"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	os.WriteFile(filepath.Join(seed, "index.html"), []byte("<html>"), 0o644)
+	os.WriteFile(filepath.Join(seed, "assets", "app.js"), []byte("js"), 0o644)
+	// A nil client: any download would fail.
+	if err := Fetch(t.Context(), nil, "ghcr.io/ohcnetwork/care_fe-build:develop", digest); err != nil {
+		t.Fatal(err)
+	}
+	if !Have(digest) {
+		t.Fatal("the bundle is not in place")
+	}
+	if b, _ := os.ReadFile(filepath.Join(Dir(digest), "assets", "app.js")); string(b) != "js" {
+		t.Errorf("assets/app.js = %q", b)
+	}
+}

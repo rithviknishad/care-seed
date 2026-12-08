@@ -1,6 +1,7 @@
 package stack
 
 import (
+	"os"
 	"strings"
 	"testing"
 
@@ -79,5 +80,41 @@ func TestAffected(t *testing.T) {
 	want := "care-api.service care-beat.service care-db.service care-worker.service"
 	if got != want {
 		t.Errorf("restart = %s, want %s", got, want)
+	}
+}
+
+// A board whose boot disk stays read-only: Care's containers wait for the data disk, and those that
+// keep data do not start without it (Caddy and the agent start before Hello sets the disk up).
+func TestRenderReadOnlyRoot(t *testing.T) {
+	paths.Root = t.TempDir()
+	defer func() { paths.Root = "" }()
+	if err := os.MkdirAll(paths.P(paths.ImageDir), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(paths.P(paths.BoardFile), []byte("BOARD=radxa-zero3\nSTORAGE=ro-root\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out, err := Render(NewModel(config.Default(), pins(), 2048))
+	if err != nil {
+		t.Fatal(err)
+	}
+	db := string(out["/etc/containers/systemd/care-db.container"])
+	for _, want := range []string{"RequiresMountsFor=/var/lib/care /etc/care /var/lib/containers/storage\n", "ConditionPathIsMountPoint=/var/lib/care\n"} {
+		if !strings.Contains(db, want) {
+			t.Errorf("care-db lacks %q:\n%s", want, db)
+		}
+	}
+	caddy := string(out["/etc/containers/systemd/care-caddy.container"])
+	if !strings.Contains(caddy, "RequiresMountsFor=") || strings.Contains(caddy, "ConditionPathIsMountPoint") {
+		t.Errorf("care-caddy must wait for the data disk but start without it:\n%s", caddy)
+	}
+
+	paths.Root = t.TempDir()
+	out, err = Render(NewModel(config.Default(), pins(), 2048))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if db := string(out["/etc/containers/systemd/care-db.container"]); strings.Contains(db, "RequiresMountsFor") {
+		t.Errorf("a rw box needs no data disk:\n%s", db)
 	}
 }

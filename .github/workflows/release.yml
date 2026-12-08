@@ -1,9 +1,10 @@
 name: release
 
 # A push of a tag vX.Y.Z builds care for linux/amd64 and linux/arm64 and publishes the GitHub
-# release with the binaries, SHA256SUMS and install.sh. install.sh downloads from
+# release with the binaries, their .deb packages, SHA256SUMS and install.sh. install.sh downloads from
 # releases/latest/download/ (or releases/download/<tag>/ with SEED_VERSION).
-# Then the job install puts that release on a fresh Ubuntu 24.04 amd64 VM with the public one-liner.
+# Then the job install puts that release on a fresh Ubuntu 24.04 amd64 VM with the public one-liner,
+# and the job images attaches a board image per profile in boards/ (image.yml).
 
 on:
   push:
@@ -39,7 +40,11 @@ jobs:
               -o "dist/care-seed_linux_$arch" ./cmd/care
           done
           cp install.sh dist/
-          (cd dist && sha256sum care-seed_linux_* install.sh > SHA256SUMS)
+          for arch in amd64 arm64; do
+            packaging/deb.sh "dist/care-seed_linux_$arch" "$arch" "$GITHUB_REF_NAME" dist
+          done
+          dpkg-deb --info dist/care-seed_*_amd64.deb
+          (cd dist && sha256sum care-seed_linux_* care-seed_*.deb install.sh > SHA256SUMS)
           cat dist/SHA256SUMS
       - name: Publish
         env:
@@ -48,6 +53,15 @@ jobs:
           pre=""
           case "$GITHUB_REF_NAME" in *-*) pre="--prerelease" ;; esac
           gh release create "$GITHUB_REF_NAME" dist/* --title "$GITHUB_REF_NAME" --generate-notes $pre
+
+  images:
+    # A board image per profile in boards/, attached to the release, with Raspberry Pi Imager's os_list.json.
+    needs: release
+    uses: ./.github/workflows/image.yml
+    with:
+      tag: ${{ github.ref_name }}
+    permissions:
+      contents: write
 
   install:
     # Installs the release just published on a fresh Ubuntu 24.04 amd64 VM, the way users do: the public one-liner.
