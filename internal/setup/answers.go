@@ -2,6 +2,8 @@ package setup
 
 import (
 	_ "embed"
+	"encoding/base64"
+	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"net/mail"
@@ -20,8 +22,19 @@ type Answers struct {
 	Template     string          `json:"template"`
 	Facility     FacilityAnswers `json:"facility"`
 	Account      Account         `json:"account"`
+	Box          BoxAnswers      `json:"box"`
 	ErrorReports *bool           `json:"error_reports,omitempty"`
 }
+
+// BoxAnswers are about signing in to the box itself over SSH, on a box made from an image: as "care",
+// with the operator's Care password (unless Password is false) and with SSHKey when given.
+type BoxAnswers struct {
+	Password *bool  `json:"password,omitempty"`
+	SSHKey   string `json:"ssh_key,omitempty"`
+}
+
+// UsesPassword reports whether the operator's Care password also signs in to the box.
+func (b BoxAnswers) UsesPassword() bool { return b.Password == nil || *b.Password }
 
 type FacilityAnswers struct {
 	Name     string `json:"name"`
@@ -82,6 +95,8 @@ func (a *Answers) Normalize() {
 	}
 	f, ac := &a.Facility, &a.Account
 	trim(&f.Name, &f.State, &f.District, &f.Pincode, &ac.FirstName, &ac.LastName, &ac.Email)
+	// One key, one line: two pasted keys stay two lines, and the check refuses them.
+	a.Box.SSHKey = strings.TrimSpace(a.Box.SSHKey)
 	f.Address = strings.TrimSpace(f.Address)
 	ac.Username = strings.ToLower(strings.TrimSpace(ac.Username))
 	f.Phone = Phone(f.Phone)
@@ -194,7 +209,31 @@ func (a Answers) Check(complete bool) map[string]string {
 	if ac.Gender != "" && !oneOf(ac.Gender, Genders...) {
 		e["account.gender"] = "Choose one of the options."
 	}
+	if a.Box.SSHKey != "" && !IsSSHKey(a.Box.SSHKey) {
+		e["box.ssh_key"] = "Paste one public key, the line that starts with ssh-ed25519 or ssh-rsa (from a .pub file)."
+	}
 	return e
+}
+
+// sshKeyTypes are the OpenSSH public key types the box account accepts.
+var sshKeyTypes = []string{
+	"ssh-ed25519", "ssh-rsa", "ecdsa-sha2-nistp256", "ecdsa-sha2-nistp384", "ecdsa-sha2-nistp521",
+	"sk-ssh-ed25519@openssh.com", "sk-ecdsa-sha2-nistp256@openssh.com",
+}
+
+// IsSSHKey reports whether k is one OpenSSH public key line: "<type> <base64 blob> [comment]", whose
+// blob names the same type.
+func IsSSHKey(k string) bool {
+	f := strings.Fields(k)
+	if len(f) < 2 || strings.ContainsAny(k, "\r\n") || len(k) > 16<<10 || !oneOf(f[0], sshKeyTypes...) {
+		return false
+	}
+	blob, err := base64.StdEncoding.DecodeString(f[1])
+	if err != nil || len(blob) < 4 {
+		return false
+	}
+	n := binary.BigEndian.Uint32(blob[:4])
+	return uint64(n) <= uint64(len(blob)-4) && string(blob[4:4+n]) == f[0]
 }
 
 //go:embed regions/in.json

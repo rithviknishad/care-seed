@@ -7,7 +7,8 @@
 // TEMPLATE=pharmacy walks the pharmacy solution. REPORTS=off answers "Don't send" on H7. PHONE=1 uses a
 // phone-sized touch screen. H0 (the clock) and H2 (the data disk, which erases the box's first USB disk
 // and restarts the box) are walked when the box shows them. READY_MIN (default 15) bounds the wait for
-// Care after H8, RESTART_MIN (default 15) the restart after H2.
+// Care after H8, RESTART_MIN (default 15) the restart after H2. SSH_KEY gives H6 an SSH public key for
+// the box account (boxes made from an image).
 const { chromium } = require("playwright");
 const fs = require("node:fs");
 
@@ -111,6 +112,12 @@ async function main() {
   await page.getByText("This password is too common").waitFor();
   await shot(page, "h6-common-password");
   await page.getByLabel("Password", { exact: true }).fill("lotus-kite-42");
+  if (process.env.SSH_KEY) {
+    // A box made from an image: the box account "care" also gets this key.
+    await page.getByText("More options").click();
+    await page.getByLabel(/SSH public key/).fill(process.env.SSH_KEY);
+    await shot(page, "h6-ssh-key");
+  }
   await cont("Create account");
 
   step("H7: error reports");

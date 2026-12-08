@@ -463,6 +463,11 @@ func (s *setupAPI) apply(a setup.Answers, password string) {
 		}
 	}
 
+	// On a box made from an image: the box account "care", to sign in to the box over SSH.
+	if err := board.SetUpAccount(ctx, password, a.Box.UsesPassword(), a.Box.SSHKey); err != nil {
+		log.Printf("setup: the box account: %v", err)
+	}
+
 	s.setStep("database", "running")
 	s.setStep("migrate", "running")
 	for !stack.CareReady(ctx) {

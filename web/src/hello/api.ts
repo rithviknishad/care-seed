@@ -6,6 +6,8 @@ export type Answers = {
   template: string;
   facility: { name: string; phone: string; state: string; district: string; pincode: string; address: string };
   account: { first_name: string; last_name: string; username: string; phone: string; email: string; gender: string };
+  /** Signing in to the box itself over SSH as "care" (boxes made from an image). */
+  box?: { password?: boolean; ssh_key?: string };
   error_reports?: boolean;
 };
 

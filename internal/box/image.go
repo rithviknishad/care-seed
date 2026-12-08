@@ -61,7 +61,7 @@ additionalimagestores = ["` + paths.ImageStore + `"]
 // root (a chroot) and makes nothing of the box itself: no secrets, root certificate or settings,
 // which the first start makes with the box's own name. It installs the packages, pins the latest
 // versions, puts the container images and the web app in the image (so the first start needs no
-// network), and enables care-firstboot.service. Nothing starts.
+// network), enables care-firstboot.service, and keeps root's password off SSH. Nothing starts.
 func (b *Box) PrepareImage(ctx context.Context) error {
 	if os.Geteuid() != 0 {
 		return errors.New("run it as root, inside the image's root (the image builder does)")
@@ -72,10 +72,11 @@ func (b *Box) PrepareImage(ctx context.Context) error {
 	}
 	osr := host.ReadOS()
 	b.logf("Preparing an image for %s: %s, %s", bd.Name, firstNonEmpty(osr.Pretty, "Linux"), host.Arch())
-	var extra []string
+	// sudo for the box account the welcome sets up (board.SetUpAccount).
+	extra := []string{"sudo"}
 	if bd.ReadOnlyRoot() {
 		// Hello's data-disk step partitions and formats the disk; the initramfs makes the root read-only.
-		extra = []string{"fdisk", "e2fsprogs", "initramfs-tools"}
+		extra = append(extra, "fdisk", "e2fsprogs", "initramfs-tools")
 	}
 	if err := host.InstallPackages(ctx, osr, extra...); err != nil {
 		return err
@@ -121,6 +122,11 @@ func (b *Box) PrepareImage(ctx context.Context) error {
 		return err
 	}
 	if _, err := files.Write(paths.P(FirstBootPath), FirstBootUnit, 0o644); err != nil {
+		return err
+	}
+	// Root never signs in with a password over SSH (Armbian's image allows root/1234 until its
+	// first login); the welcome sets up the box account "care" instead.
+	if _, err := files.Write(paths.P(board.SSHDropInPath), board.SSHDropIn, 0o644); err != nil {
 		return err
 	}
 	if _, err := host.Run(ctx, "systemctl", "enable", "care-firstboot.service"); err != nil {

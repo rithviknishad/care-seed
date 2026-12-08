@@ -444,11 +444,12 @@ RK3566, and a week of use (`findmnt /` still an overlay, the SD unchanged).
 
 Open:
 
-- **Armbian's default `root` password.** Armbian's image lets anyone on the network sign in over SSH as `root` with
-  the password `1234` until someone does Armbian's first login; on a read-only root, a password set at that login is
-  gone at the next restart unless it is set with `sudo care os passwd`. Options: keep Armbian's behaviour and say so
-  (now), or turn off root's password login over SSH in the image (`PermitRootLogin prohibit-password`), which leaves
-  only the console for the first login. The owner decides.
+- ~~**Armbian's default `root` password.**~~ **Decided 2026-12-08 (the owner): off, with a way in for developers.**
+  Every image has `PermitRootLogin prohibit-password` in an sshd drop-in, so Armbian's `root`/`1234` works on the
+  console only. When the welcome creates the operator's Care account (H6), the agent sets up a box account, `care`:
+  the same password as the Care account (on by default, off under **More options**), an optional SSH public key
+  pasted in H6, passwordless sudo, and SSH turned on. On a read-only box it is written to the SD too. Only on boxes
+  made from an image. `board.SetUpAccount`; checked in QEMU (results below).
 - A data disk that dies: Care does not start without it; setting up a new one (H2 again) needs the old mount unit
   removed with `sudo care os`. Restoring a backup to a new disk is not built.
 - `care update --os` (plan §10) became `care os apt upgrade`.

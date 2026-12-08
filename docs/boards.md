@@ -27,8 +27,25 @@ own. Each release attaches an image per board.
 4. On a phone or computer on the same network, open **`https://care.local`** (or the name you gave in Imager, or the
    box's IP address). Care's welcome takes it from there.
 
-The image's own user accounts are the vendor's: on Raspberry Pi OS, the one you set in Imager; on Armbian, `root` with
-the password `1234`, which Armbian asks you to change at the first sign-in (on the console or over SSH).
+## Sign in to the box (SSH)
+
+For maintenance, the welcome sets up an account on the box itself, **`care`**, when you create your Care account (H6):
+
+- it signs in with the same password as your Care account (turn that off under **More options**);
+- under **More options** you can also paste an SSH public key (one line from a `.pub` file); it signs in as `care` too;
+- it may use `sudo` without a password, and the welcome turns SSH on.
+
+```bash
+ssh care@care.local
+```
+
+Changing your password in Care later does not change the box's; change it on the box (`sudo passwd care`, and on a
+board whose SD card stays read-only, `sudo care os passwd care`).
+
+Root never signs in with a password over SSH: every image has `PermitRootLogin prohibit-password`
+(`/etc/ssh/sshd_config.d/10-care-seed.conf`). Armbian's own image would allow `root` with the password `1234` until
+its first login; with CARE Seed that works on the console only. The vendor's other accounts stay as they are: on
+Raspberry Pi OS, the user you set in Imager.
 
 ## What the image has
 
@@ -68,7 +85,7 @@ Check it with `findmnt /` (an `overlay`), `findmnt /run/care-sd` (`ro`) and `fin
 
 | You want to | Do |
 |---|---|
-| Change the OS for good (passwords, Wi-Fi, SSH keys, `apt upgrade`) | `sudo care os` opens a shell on the SD card itself (writable while it runs), or `sudo care os apt upgrade` runs one command; restart afterwards. |
+| Change the OS for good (passwords, Wi-Fi, more SSH keys, `apt upgrade`) | `sudo care os` opens a shell on the SD card itself (writable while it runs), or `sudo care os apt upgrade` runs one command; restart afterwards. |
 | Start once with a writable root | add `care.rw` to `extraargs=` in `/boot/armbianEnv.txt` (with `sudo care os`), and restart |
 | Update Care | `sudo care update`, as on any box: the new images go to the data disk, the new versions' units to the SD card |
 

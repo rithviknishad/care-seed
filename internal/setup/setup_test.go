@@ -1,6 +1,8 @@
 package setup
 
 import (
+	"encoding/base64"
+	"encoding/binary"
 	"encoding/json"
 	"os"
 	"strings"
@@ -105,5 +107,40 @@ func TestSummaryListsAreNotNull(t *testing.T) {
 		if b, _ := json.Marshal(v); string(b) == "null" {
 			t.Errorf("%s is null", name)
 		}
+	}
+}
+
+// sshKey makes a well-formed OpenSSH public key line of type t.
+func sshKey(t string) string {
+	blob := binary.BigEndian.AppendUint32(nil, uint32(len(t)))
+	blob = append(append(blob, t...), make([]byte, 36)...)
+	return t + " " + base64.StdEncoding.EncodeToString(blob) + " dev@laptop"
+}
+
+func TestSSHKey(t *testing.T) {
+	good := sshKey("ssh-ed25519")
+	for _, k := range []string{good, sshKey("ssh-rsa"), strings.TrimSuffix(good, " dev@laptop")} {
+		if !IsSSHKey(k) {
+			t.Errorf("refused %q", k)
+		}
+	}
+	mismatched := "ssh-rsa " + strings.Fields(good)[1]
+	for _, k := range []string{"", "hello", "ssh-ed25519", "ssh-ed25519 not-base64!", mismatched, "ssh-dss " + strings.Fields(good)[1], good + "\n" + sshKey("ssh-rsa")} {
+		if IsSSHKey(k) {
+			t.Errorf("took %q", k)
+		}
+	}
+	a := Answers{Box: BoxAnswers{SSHKey: "  " + good + "\n"}}
+	a.Normalize()
+	if a.Box.SSHKey != good || a.Check(false)["box.ssh_key"] != "" {
+		t.Errorf("a pasted key with spaces around it: %q %v", a.Box.SSHKey, a.Check(false))
+	}
+	a.Box.SSHKey = good + "\n" + sshKey("ssh-rsa")
+	a.Normalize()
+	if a.Check(false)["box.ssh_key"] == "" {
+		t.Error("two keys taken as one")
+	}
+	if !(BoxAnswers{}).UsesPassword() {
+		t.Error("the Care password signs in to the box unless turned off")
 	}
 }

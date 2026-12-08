@@ -405,6 +405,7 @@ function Hello() {
         <AccountScreen
           answers={answers}
           set={set}
+          imageBox={!!state?.board?.profile}
           facilityName={facilityName}
           password={password}
           setPassword={setPassword}
@@ -776,6 +777,7 @@ function checkAccount(a: Answers, pw: string) {
 function AccountScreen({
   answers,
   set,
+  imageBox,
   facilityName,
   password,
   setPassword,
@@ -786,6 +788,8 @@ function AccountScreen({
 }: {
   answers: Answers;
   set: (p: (a: Answers) => void) => void;
+  /** A box made from an image: the account can also sign in to the box itself over SSH. */
+  imageBox: boolean;
   facilityName: string;
   password: string;
   setPassword: (s: string) => void;
@@ -907,7 +911,7 @@ function AccountScreen({
             </>
           )}
         </Field>
-        <details className="disclose" open={!!errors["account.email"] || !!ac.email}>
+        <details className="disclose" open={!!errors["account.email"] || !!ac.email || !!errors["box.ssh_key"] || !!answers.box?.ssh_key}>
           <summary>
             <ChevronRight className="ic chev" aria-hidden="true" />
             More options
@@ -926,6 +930,47 @@ function AccountScreen({
                 />
               )}
             </Field>
+            {imageBox && (
+              <>
+                <div className="field">
+                  <label className="check check--plain">
+                    <input
+                      type="checkbox"
+                      checked={answers.box?.password !== false}
+                      onChange={(e) => set((a) => (a.box = { ...a.box, password: e.target.checked }))}
+                    />
+                    <span>
+                      Also sign in to this box over SSH as <code className="mono">care</code> with this password
+                    </span>
+                  </label>
+                  <p className="hint">For maintenance: the account can use sudo. Changing your password in Care later does not change it here.</p>
+                </div>
+                <Field
+                  label="SSH public key"
+                  optional
+                  hint={
+                    <>
+                      One line from a <code className="mono">.pub</code> file, like <code className="mono">ssh-ed25519 AAAA… you@laptop</code>. It signs in as{" "}
+                      <code className="mono">care</code> too.
+                    </>
+                  }
+                  error={errors["box.ssh_key"]}
+                >
+                  {(p) => (
+                    <textarea
+                      {...p}
+                      className="input mono"
+                      rows={3}
+                      spellCheck={false}
+                      autoCapitalize="off"
+                      placeholder="ssh-ed25519 AAAA…"
+                      value={answers.box?.ssh_key || ""}
+                      onChange={(e) => set((a) => (a.box = { ...a.box, ssh_key: e.target.value }))}
+                    />
+                  )}
+                </Field>
+              </>
+            )}
           </div>
         </details>
       </div>

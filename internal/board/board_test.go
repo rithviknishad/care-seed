@@ -105,3 +105,32 @@ func TestCopyFile(t *testing.T) {
 }
 
 func fileExists(p string) bool { _, err := os.Lstat(p); return err == nil }
+
+func TestBoxAccountFiles(t *testing.T) {
+	dir := t.TempDir()
+	passwd := filepath.Join(dir, "passwd")
+	os.WriteFile(passwd, []byte("root:x:0:0:root:/root:/bin/bash\ncare:x:1001:1001:Care box account:/home/care:/bin/bash\n"), 0o644)
+	if f := passwdEntry(passwd, "care"); f == nil || f[2] != "1001" || f[4] != boxComment || f[5] != "/home/care" {
+		t.Errorf("passwdEntry = %v", f)
+	}
+	if passwdEntry(passwd, "pi") != nil {
+		t.Error("found a missing user")
+	}
+	home := filepath.Join(dir, "home")
+	key := "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExample dev@laptop"
+	for i := 0; i < 2; i++ {
+		if err := addKey(home, key, os.Getuid(), os.Getgid()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	b, _ := os.ReadFile(filepath.Join(home, ".ssh", "authorized_keys"))
+	if string(b) != key+"\n" {
+		t.Errorf("authorized_keys = %q (the key once)", b)
+	}
+	if fi, _ := os.Stat(filepath.Join(home, ".ssh", "authorized_keys")); fi.Mode().Perm() != 0o600 {
+		t.Errorf("mode %v", fi.Mode().Perm())
+	}
+	if !strings.Contains(string(SSHDropIn), "\nPermitRootLogin prohibit-password\n") {
+		t.Error("the image's sshd drop-in")
+	}
+}
